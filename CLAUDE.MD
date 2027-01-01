@@ -17,9 +17,10 @@ Build only the active scope. The items under "Deferred" are out of scope. Do not
 
 **Phase 2 (active):**
 - MQTT sync: publish diagnostic events through an offline outbox to a local broker (P2-M1, done).
-- PostgreSQL as the cloud-side event store, with plain SQL migration files (P2-M2, active). Do not add Alembic or another migration tool without asking.
+- PostgreSQL as the cloud-side event store, with plain SQL migration files (P2-M2, done). Do not add Alembic or another migration tool without asking.
+- Prometheus metrics for the edge service, publisher and consumer (P2-M3, active). No Grafana.
 
-**Deferred (do not build):** Prometheus, Next.js, TimescaleDB, the C++ runtime, Raspberry Pi deployment, real CAN hardware or SocketCAN, authentication, and OTA updates.
+**Deferred (do not build):** Next.js and the C++ runtime (both until P2-M4 is decided), TimescaleDB, Raspberry Pi deployment, real CAN hardware or SocketCAN, authentication, and OTA updates.
 
 **Removed from the project:** the RAG assistant. Do not create code, dependencies, or placeholder files for it.
 
@@ -41,7 +42,7 @@ Build only the active scope. The items under "Deferred" are out of scope. Do not
 - Use the ONNX Runtime CPU execution provider.
 
 ## Approved stack
-Python, NumPy, Pandas or Polars, scikit-learn, XGBoost, PyTorch, ONNX, ONNX Runtime, python-can, FastAPI, SQLite, pytest, Hypothesis, psutil, paho-mqtt (phase 2), Mosquitto and PostgreSQL in Docker Compose (phase 2), psycopg 3 (phase 2). Dashboard: plain HTML with vanilla JavaScript, optionally Chart.js from a CDN.
+Python, NumPy, Pandas or Polars, scikit-learn, XGBoost, PyTorch, ONNX, ONNX Runtime, python-can, FastAPI, SQLite, pytest, Hypothesis, psutil, paho-mqtt (phase 2), Mosquitto, PostgreSQL and Prometheus in Docker Compose (phase 2), psycopg 3 (phase 2), prometheus-client (phase 2). Dashboard: plain HTML with vanilla JavaScript, optionally Chart.js from a CDN.
 
 ## Data and schema
 - Signal definitions live in `configs/schema.yaml`. Treat them as placeholders until confirmed.
