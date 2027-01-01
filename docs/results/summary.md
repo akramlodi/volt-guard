@@ -89,14 +89,45 @@ CNN: 6625 parameters. Float and INT8 decisions agree on 98.6% of test windows; P
 
 ## INT8 and float32
 
-INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 2.9 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
+INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 3.1 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
 
 | CNN, one window | Size | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- | --- |
-| float32 | 27.0 KiB | 13.0 | 13.5 | 15.3 |
-| INT8 | 16.3 KiB | 10.1 | 10.6 | 11.0 |
+| float32 | 27.0 KiB | 13.0 | 13.5 | 14.3 |
+| INT8 | 16.3 KiB | 9.9 | 10.4 | 10.6 |
 
 Indicative only: one laptop, with calls to the two models alternated.
+
+## C++ inference service: parity with Python
+
+Result: **passed** on 25,814 windows from 34 test vehicles.
+
+| Compared | Largest difference | Tolerance |
+| --- | --- | --- |
+| Features | 0 | 1e-06 |
+| CNN input channels | 9.5e-07 | 1e-06 |
+| XGBoost score | 1.2e-07 | 1e-06 |
+| CNN score | 0 | 1e-06 |
+
+24 of the 24 features are identical in every window.
+
+Decisions (score above the model's threshold) that differ: 0. Python put 6,128 windows above the XGBoost threshold and 6,157 above the CNN threshold.
+
+The full engine, run over the same vehicles with each runtime, produced 132 events including 81 state changes. They are the same for every vehicle.
+
+## C++ inference service: benchmark
+
+| Path, one window | p50 (us) | p95 (us) | p99 (us) | Peak memory (MB) |
+| --- | --- | --- | --- | --- |
+| Python, in process | 162.0 | 179.2 | 195.7 | 111.9 |
+| C++, seen from Python through the pipe | 37.8 | 54.5 | 60.8 | 32.3 |
+| C++, inside the service only | 28.1 | 44.7 | 49.3 | same process |
+
+2,000 windows, 10 rounds, calls alternated. C++ through the pipe was faster in 10 of 10 rounds at p50, 10 at p95 and 10 at p99. At p50 it took 124 us less per window.
+
+Both paths start from the same raw window and do the same work: features, CNN inputs, XGBoost and the INT8 CNN, without the Isolation Forest. Threads: intra-op 1, inter-op 1. Each memory figure is the peak of a separate process. The Python one includes the interpreter and its libraries. The C++ one still needs a Python process to feed it, so it adds to the total.
+
+Indicative only: one laptop, no thermal control, one window at a time with nothing else running. These are not real-time or production figures, and they are not comparable with the latency of the running service, which includes other work. One window arrives every 5 minutes per vehicle, so either path is far faster than needed.
 
 ## MQTT and PostgreSQL: outage test
 
@@ -185,17 +216,17 @@ macOS-27.3-arm64-arm-64bit, Python 3.12.14. Indicative only: one laptop, no ther
 
 | Stage, one window | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- |
-| features | 66.5 | 71.9 | 74.1 |
-| cnn channels | 43.2 | 49.5 | 53.1 |
-| xgboost | 20.9 | 23.1 | 25.5 |
-| isolation forest | 3567.3 | 3975.8 | 4054.3 |
-| can snapshot encode decode | 22.9 | 27.0 | 30.9 |
-| all three models | 3462.1 | 3789.8 | 3869.8 |
+| features | 72.2 | 77.5 | 80.1 |
+| cnn channels | 45.6 | 52.4 | 54.9 |
+| xgboost | 22.3 | 23.8 | 27.2 |
+| isolation forest | 3770.3 | 4351.4 | 4594.2 |
+| can snapshot encode decode | 23.2 | 29.5 | 67.4 |
+| all three models | 3574.9 | 3952.9 | 4206.0 |
 
 All three models on one window, 300 windows, in the buckets of the `voltguard_inference_latency_seconds` metric:
 
 | Seconds, at most | 0.0005 | 0.001 | 0.002 | 0.003 | 0.004 | 0.005 | 0.0075 | 0.01 | 0.015 | 0.025 | 0.05 | 0.1 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Windows | 0 | 0 | 0 | 0 | 299 | 299 | 299 | 299 | 299 | 300 | 300 | 300 |
+| Windows | 0 | 0 | 0 | 0 | 291 | 299 | 299 | 299 | 299 | 300 | 300 | 300 |
 
-Full replay over the virtual CAN bus with all three models: 5,166 samples/s, 51,657 times real time. Resident memory 236 MB.
+Full replay over the virtual CAN bus with all three models: 4,944 samples/s, 49,437 times real time. Resident memory 236 MB.

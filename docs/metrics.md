@@ -31,7 +31,7 @@ There is no authentication on the endpoints or the UI, so keep them on localhost
 | `voltguard_seconds_since_last_publish` | gauge | `publish` | Time since the last successful publish. Continues across restarts. NaN if nothing was ever sent | `voltguard_seconds_since_last_publish > 300 and voltguard_outbox_depth > 0` |
 | `voltguard_events_stored_total` | counter | `consume` | Events committed to PostgreSQL | `rate(voltguard_events_stored_total[5m])` |
 | `voltguard_duplicates_ignored_total` | counter | `consume` | Events received again and dropped | `increase(voltguard_duplicates_ignored_total[1h])` |
-| `voltguard_inference_latency_seconds` | histogram | `serve` | Time to score one window with all three models. Excludes feature extraction | `histogram_quantile(0.95, sum by (le) (rate(voltguard_inference_latency_seconds_bucket[5m])))` |
+| `voltguard_inference_latency_seconds` | histogram | `serve` | Time to score one window with all three models. Excludes feature extraction. With `--runtime cpp` it is the two gate models, feature extraction and the pipe | `histogram_quantile(0.95, sum by (le) (rate(voltguard_inference_latency_seconds_bucket[5m])))` |
 | `voltguard_missed_deadlines_total` | counter | `serve` | Telemetry snapshots still being processed when the next one was due | `rate(voltguard_missed_deadlines_total[5m])` |
 | `voltguard_process_resident_memory_bytes` | gauge | all three | Resident memory, from psutil | `voltguard_process_resident_memory_bytes / 1e6` |
 

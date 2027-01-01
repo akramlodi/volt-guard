@@ -12,9 +12,9 @@
 | P2-M1 | MQTT event publishing with an offline outbox | done |
 | P2-M2 | PostgreSQL as the cloud event store, broker durability | done |
 | P2-M3 | Prometheus metrics for the edge service, publisher and consumer | done |
-| P2-M4 | Not decided. Next.js and the C++ runtime wait for that decision | open |
+| P2-M4 | C++ inference service, compared with Python | done |
 
-Other deferred items are listed in CLAUDE.md and are not started. The RAG assistant has been removed from the project.
+The Next.js dashboard will not be built. Other deferred items are listed in CLAUDE.md and are not started. The RAG assistant has been removed from the project.
 
 ## Possible next steps within the MVP
 - Choose rule settings inside each fold, so cross-validation covers them too.

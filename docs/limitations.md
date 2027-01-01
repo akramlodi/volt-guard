@@ -34,5 +34,7 @@
 - The MQTT broker has no authentication or TLS, and PostgreSQL uses a fixed development password. Prometheus and the `/metrics` endpoints have no authentication either. All are bound to localhost. Delivery limits are listed in [mqtt.md](mqtt.md).
 - Surviving a broker kill depends on how Mosquitto 2.1.4 orders its work, not on the MQTT standard. Power loss is not tested.
 - Metrics counters reset when a process restarts, and counts since the last scrape are lost in a crash. The missed-deadline counter is only meaningful at real-time replay. See [metrics.md](metrics.md#reading-them-correctly).
+- The C++ inference service builds only on macOS with Apple silicon. Feature parity relies on the order in which NumPy 2.6.0 adds numbers on that platform, so rerun `cpp-parity` after upgrading NumPy, XGBoost or ONNX Runtime.
+- With the C++ service the features are computed twice, because the rules still need them in Python. Its benchmark covers the inference path, not the whole engine.
 - There are no alerting rules and no Grafana.
 - The API has no authentication and listens on localhost only.

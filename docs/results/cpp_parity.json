@@ -1,0 +1,55 @@
+{
+  "note": "All windows of the test split. C++ scores against Python: native XGBoost, and ONNX Runtime for the INT8 CNN.",
+  "vehicles": 34,
+  "windows": 25814,
+  "tolerance": {
+    "features": 1e-06,
+    "cnn_inputs": 1e-06,
+    "xgboost": 1e-06,
+    "cnn_int8": 1e-06
+  },
+  "largest_difference": {
+    "features": 0.0,
+    "cnn_inputs": 9.5367431640625e-07,
+    "xgboost": 1.1920928955078125e-07,
+    "cnn_int8": 0.0
+  },
+  "largest_difference_by_feature": {
+    "charging": 0.0,
+    "current_mean": 0.0,
+    "current_std": 0.0,
+    "current_absmax": 0.0,
+    "voltage_mean": 0.0,
+    "voltage_change": 0.0,
+    "dev_min": 0.0,
+    "dev_min2": 0.0,
+    "dev_max": 0.0,
+    "dev_max2": 0.0,
+    "dev_gap_low": 0.0,
+    "dev_gap_high": 0.0,
+    "dev_std": 0.0,
+    "res_min": 0.0,
+    "res_min2": 0.0,
+    "res_max": 0.0,
+    "res_max2": 0.0,
+    "res_gap_low": 0.0,
+    "res_gap_high": 0.0,
+    "drift_min": 0.0,
+    "drift_max": 0.0,
+    "spread_mean": 0.0,
+    "spread_max": 0.0,
+    "temp_spread_max": 0.0
+  },
+  "windows_above_threshold": {
+    "xgboost": 6128,
+    "cnn_int8": 6157
+  },
+  "decision_disagreements": [],
+  "engine": {
+    "state_changes": 81,
+    "events": 132,
+    "vehicles_with_different_events": [],
+    "vehicles_with_different_windows": []
+  },
+  "passed": true
+}

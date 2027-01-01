@@ -43,6 +43,18 @@ When reading the metrics:
 - **Inference latency in the running service is not directly comparable with the benchmark.** The service's figure (about 7.5 ms at p50) includes overhead that the benchmark does not, because 5 vehicles are replayed and scored by threads of one Python process. The benchmark scores one window at a time with nothing else running.
 <!-- end:readme-metrics -->
 
+### Run the models in C++ (optional)
+
+A small C++ service can compute the two gate scores in place of Python. Everything else, including the rules, stays in Python.
+
+```sh
+brew install cmake
+(cd cpp && cmake --workflow --preset release)        # configure, build and test
+.venv/bin/python -m voltguard serve --runtime cpp    # dashboard, with the gate models in C++
+```
+
+`python -m voltguard cpp-parity` checks that both runtimes give the same scores and alerts, and `cpp-benchmark` times them. [docs/cpp-runtime.md](docs/cpp-runtime.md) has the design, the format and the results.
+
 ## Results
 
 <!-- generated:readme-results -->
@@ -83,12 +95,12 @@ Full results, including the original single split, each model alone and the benc
 ### INT8 model
 
 <!-- generated:readme-int8 -->
-INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 2.9 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
+INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 3.1 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
 
 | CNN, one window | Size | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- | --- |
-| float32 | 27.0 KiB | 13.0 | 13.5 | 15.3 |
-| INT8 | 16.3 KiB | 10.1 | 10.6 | 11.0 |
+| float32 | 27.0 KiB | 13.0 | 13.5 | 14.3 |
+| INT8 | 16.3 KiB | 9.9 | 10.4 | 10.6 |
 
 Indicative only: one laptop, with calls to the two models alternated.
 <!-- end:readme-int8 -->
@@ -109,11 +121,12 @@ dataset -> CAN replay -> snapshot checks -> hard limits ------------------+
 
 | Path | Contents |
 |---|---|
-| `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server, MQTT, PostgreSQL, metrics |
-| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `cloud`, `metrics`, `prometheus`, `stack`, `outage`, `evaluate`, `crossval`, `benchmark`, `report` |
+| `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server, MQTT, PostgreSQL, metrics, inference runtime |
+| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `cloud`, `metrics`, `prometheus`, `stack`, `outage`, `cpp_runtime`, `cpp_compare`, `evaluate`, `crossval`, `benchmark`, `report` |
+| `cpp/` | C++ inference service and its tests |
 | `deploy/` | Docker Compose file, Mosquitto and Prometheus config |
 | `migrations/`, `queries/` | PostgreSQL schema and report query |
-| `docs/` | [MQTT](docs/mqtt.md), [cloud database](docs/cloud-db.md), [metrics](docs/metrics.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
+| `docs/` | [MQTT](docs/mqtt.md), [cloud database](docs/cloud-db.md), [metrics](docs/metrics.md), [C++ runtime](docs/cpp-runtime.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
 
 ## Data licence
 

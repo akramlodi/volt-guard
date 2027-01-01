@@ -1,0 +1,41 @@
+{
+  "note": "Indicative only: one laptop, no thermal control, one window at a time with nothing else running.",
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "arch": "arm64",
+    "cpus": 10,
+    "python": "3.12.14"
+  },
+  "threads": {
+    "intra_op_threads": 1,
+    "inter_op_threads": 1
+  },
+  "windows_per_round": 2000,
+  "rounds": 10,
+  "latency": {
+    "python": {
+      "p50_us": 162.0,
+      "p95_us": 179.2,
+      "p99_us": 195.7
+    },
+    "cpp": {
+      "p50_us": 37.8,
+      "p95_us": 54.5,
+      "p99_us": 60.8
+    },
+    "cpp_inside": {
+      "p50_us": 28.1,
+      "p95_us": 44.7,
+      "p99_us": 49.3
+    }
+  },
+  "rounds_cpp_faster": {
+    "p50": 10,
+    "p95": 10,
+    "p99": 10
+  },
+  "peak_memory_mb": {
+    "python": 111.9,
+    "cpp": 32.3
+  }
+}
