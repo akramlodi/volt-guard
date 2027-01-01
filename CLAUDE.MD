@@ -16,8 +16,8 @@ Build only the active scope. The items under "Deferred" are out of scope. Do not
 - Tests and a benchmark script.
 
 **Phase 2 (active):**
-- MQTT sync: publish diagnostic events through an offline outbox to a local broker (P2-M1).
-- PostgreSQL as the cloud-side event store (P2-M2). Do not start it before that milestone is requested.
+- MQTT sync: publish diagnostic events through an offline outbox to a local broker (P2-M1, done).
+- PostgreSQL as the cloud-side event store, with plain SQL migration files (P2-M2, active). Do not add Alembic or another migration tool without asking.
 
 **Deferred (do not build):** Prometheus, Next.js, TimescaleDB, the C++ runtime, Raspberry Pi deployment, real CAN hardware or SocketCAN, authentication, and OTA updates.
 
@@ -41,7 +41,7 @@ Build only the active scope. The items under "Deferred" are out of scope. Do not
 - Use the ONNX Runtime CPU execution provider.
 
 ## Approved stack
-Python, NumPy, Pandas or Polars, scikit-learn, XGBoost, PyTorch, ONNX, ONNX Runtime, python-can, FastAPI, SQLite, pytest, Hypothesis, psutil, paho-mqtt (phase 2), Mosquitto in Docker Compose (phase 2). Dashboard: plain HTML with vanilla JavaScript, optionally Chart.js from a CDN.
+Python, NumPy, Pandas or Polars, scikit-learn, XGBoost, PyTorch, ONNX, ONNX Runtime, python-can, FastAPI, SQLite, pytest, Hypothesis, psutil, paho-mqtt (phase 2), Mosquitto and PostgreSQL in Docker Compose (phase 2), psycopg 3 (phase 2). Dashboard: plain HTML with vanilla JavaScript, optionally Chart.js from a CDN.
 
 ## Data and schema
 - Signal definitions live in `configs/schema.yaml`. Treat them as placeholders until confirmed.
