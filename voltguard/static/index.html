@@ -25,6 +25,8 @@ header{margin-bottom:14px}header .sub{margin:2px 0 0}
 .state{display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .state svg{width:14px;height:14px;flex:none}
 .big{font-size:22px}
+.seen{display:inline-block;border:1px dashed var(--ink2);border-radius:10px;padding:1px 9px;font-size:12px;font-weight:500;color:var(--ink);white-space:nowrap}
+#head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .facts{display:flex;flex-wrap:wrap;gap:8px 26px;margin:12px 0 0}.facts div span{display:block;color:var(--ink2);font-size:12px}
 .facts div b{font-weight:600;font-variant-numeric:tabular-nums}
 svg.chart{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--ink2);font-size:11px}
@@ -46,7 +48,7 @@ th,td{padding:5px 10px 5px 0;border-bottom:1px solid var(--grid);vertical-align:
 <div class="grid">
   <nav class="card" aria-label="Vehicles"><h2>Vehicles</h2><p class="sub">Held-out test set</p><div id="list"></div></nav>
   <div class="col">
-    <section class="card"><div id="state" class="state big" aria-live="polite"></div><div id="why" class="sub"></div><div class="facts" id="facts"></div></section>
+    <section class="card"><div id="head"><div id="state" class="state big" aria-live="polite"></div><span id="seen"></span></div><div id="why" class="sub"></div><div class="facts" id="facts"></div></section>
     <div class="two">
       <section class="card"><h2>XGBoost score</h2><p class="sub">Last 144 windows. Dashed line: threshold</p><div id="c-xgboost"></div></section>
       <section class="card"><h2>1D CNN (INT8) score</h2><p class="sub">Last 144 windows. Dashed line: threshold</p><div id="c-cnn_int8"></div></section>
@@ -67,6 +69,10 @@ function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const 
 function sv(tag,attrs={},text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
 function stateEl(s){const i=sv('svg',{viewBox:'0 0 16 16','aria-hidden':'true'});
   i.append(sv('path',{d:ICON[s],stroke:`var(${COLOR[s]})`,'stroke-width':3,fill:'none','stroke-linecap':'round'}));return [i,s]}
+// Shown only when no alert is live: the flag is history, the state is now.
+const ALERTS=['Monitor','Service recommended'];
+function seenEl(v){return v.fault_seen&&!ALERTS.includes(v.state)?[el('span',{class:'seen'},'Fault seen earlier')]:[]}
+function seenText(v){const f=v.fault_seen_detail;return f?` Fault first seen at ${hrs(f.first_t)}${f.this_run?'':' in an earlier run'}, worst state ${f.worst_state}. ${describe(f.first_detail)}.`:''}
 const hrs=t=>(t/3600).toFixed(1)+' h', words=s=>String(s).replaceAll('_',' ');
 function tip(ev,text){const t=$('tip');if(!text){t.style.display='none';return}t.textContent=text;t.style.display='block';
   t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=(ev.clientY-34)+'px'}
@@ -104,7 +110,7 @@ function renderList(list){
   const box=$('list');
   if(box.children.length!==list.length)box.replaceChildren(...list.map(v=>{const b=el('button',{class:'veh',type:'button'});b.onclick=()=>{location.hash=v.vin};return b}));
   list.forEach((v,i)=>{const b=box.children[i];b.setAttribute('aria-pressed',v.vin===vin);
-    b.replaceChildren(el('b',{},v.vin,el('span',{class:'lbl'},v.phase==='replaying'?Math.round(v.progress*100)+'%':v.phase)),el('span',{class:'state'},...stateEl(v.state)),el('br'),el('span',{class:'lbl'},'Dataset label: '+words(v.dataset_label)))})}
+    b.replaceChildren(el('b',{},v.vin,el('span',{class:'lbl'},v.phase==='replaying'?Math.round(v.progress*100)+'%':v.phase)),el('span',{class:'state'},...stateEl(v.state)),el('br'),...seenEl(v).flatMap(b=>[b,el('br')]),el('span',{class:'lbl'},'Dataset label: '+words(v.dataset_label)))})}
 async function refresh(){
   if(busy)return;busy=true;
   try{
@@ -112,7 +118,7 @@ async function refresh(){
     const q=encodeURIComponent(want),[d,w,ev]=await Promise.all([get('/api/vehicles/'+q),get('/api/windows?limit=144&vin='+q),get('/api/events?limit=50&vin='+q)]);
     if(want===vin){
       $('state').replaceChildren(...stateEl(d.state));
-      const last=ev.find(e=>e.kind==='state_change');$('why').textContent=last?'Last change: '+describe(last.detail):'No state changes yet';
+      $('seen').replaceChildren(...seenEl(d));const last=ev.find(e=>e.kind==='state_change');$('why').textContent=last?'Last change: '+describe(last.detail)+'.':'No state changes yet.';$('why').textContent+=seenText(d);
       const t=d.telemetry;$('facts').replaceChildren(fact('Simulated time',hrs(d.t)),fact('Confirmed windows',`${d.confirmed_windows} (service at ${d.service_windows})`),
         fact('Suspect cell',d.suspect_cell??'none'),...(t?[fact('Pack',t.sum_voltage+' V'),fact(t.sum_current<0?'Charging':'Discharging',Math.abs(t.sum_current)+' A'),fact('State of charge',t.soc+' %'),fact('Max temperature',t.max_temp+' °C')]:[]),
         ...(d.last_window?[fact('Isolation Forest (advisory)',d.last_window.scores.isolation_forest.toFixed(3))]:[]));

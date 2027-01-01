@@ -1,4 +1,6 @@
 import ast
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -149,12 +151,67 @@ def test_only_the_replayer_can_transmit():
         assert not sends or f.name == "replay.py", f.name
 
 
+def event(state, t=1.0, kind="state_change"):
+    return {"t": t, "session": 0, "kind": kind, "state": state, "detail": {"to": state}}
+
+
+def test_fault_seen_persists_after_the_live_alert_clears(tmp_path):
+    store = EventStore(tmp_path / "a.db")
+    e = DiagnosticEngine(FakeScorer(1.0), lambda ev: store.add_event("vin_1", ev))
+    e.session_start(0.0, 0)
+    x = np.vstack([make_samples(1200, bad_cell=7, resistance=0.0015), uniform_pack((SM["clear_windows"] + 3) * 30)])
+    for i, row in enumerate(x):
+        e.sample(i * 10.0, row)
+    assert e.sm.state == NORMAL and store.events("vin_1")[0]["state"] == NORMAL
+    f = store.fault_seen()["vin_1"]
+    assert (f["first_state"], f["worst_state"], f["first_detail"]["cell"]) == (MONITOR, SERVICE, 8)
+
+
+def test_fault_seen_survives_a_killed_process(tmp_path):
+    db = tmp_path / "a.db"
+    code = f"""
+import os, signal
+from voltguard.store import EventStore
+s = EventStore({str(db)!r})
+s.add_event("vin_1", {event(SERVICE)!r})
+s.add_event("vin_1", {event(NORMAL, 2.0)!r})
+os.kill(os.getpid(), signal.SIGKILL)
+"""
+    p = subprocess.run([sys.executable, "-c", code], cwd=Path(voltguard.__file__).parents[1])
+    assert p.returncode == -9
+    s = EventStore(db)
+    assert s.fault_seen()["vin_1"]["worst_state"] == SERVICE and not s.fault_seen()["vin_1"]["this_run"]
+    assert s.events("vin_1") == [] and len(s.events("vin_1", all_runs=True)) == 2
+
+
+def test_fault_seen_is_never_set_without_an_alert(tmp_path):
+    s = EventStore(tmp_path / "a.db")
+    s.add_event("vin_2", event(UNAVAILABLE))
+    s.add_event("vin_2", event(NORMAL))
+    s.add_event("vin_3", event(MONITOR))
+    assert set(s.fault_seen()) == {"vin_3"}      # nothing for vin_2 or the silent vin_1
+
+
+def test_fault_seen_keeps_the_first_event_and_the_worst_state(tmp_path):
+    s = EventStore(tmp_path / "a.db")
+    for state, t in ((MONITOR, 1.0), (SERVICE, 2.0), (NORMAL, 3.0), (MONITOR, 4.0)):
+        s.add_event("vin_1", event(state, t))
+    f = s.fault_seen()["vin_1"]
+    assert (f["first_t"], f["first_state"], f["worst_state"]) == (1.0, MONITOR, SERVICE)
+
+
+def test_hard_limit_sets_fault_seen(tmp_path):
+    s = EventStore(tmp_path / "a.db")
+    s.add_event("vin_1", event(SERVICE, kind="hard_limit"))
+    assert s.fault_seen()["vin_1"]["first_state"] == SERVICE
+
+
 def test_store_round_trip(tmp_path):
     s = EventStore(tmp_path / "a.db")
     e = {"t": 1.0, "session": 0, "kind": "state_change", "state": MONITOR, "detail": {"to": MONITOR}}
     s.add_event("vin_1", e)
     s.add_window("vin_1", {"t": 1.0, "session": 0, "scores": {"xgboost": .5}, "evidence": [], "confirmed": False, "cell": 2})
+    assert s.windows()[0]["scores"] == {"xgboost": .5}
     s.close()
     s = EventStore(tmp_path / "a.db")
-    assert s.events("vin_1")[0]["detail"] == {"to": MONITOR} and s.events("vin_2") == []
-    assert s.windows()[0]["scores"] == {"xgboost": .5}
+    assert s.events("vin_1", all_runs=True)[0]["detail"] == {"to": MONITOR} and s.events("vin_2", all_runs=True) == []

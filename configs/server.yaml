@@ -1,5 +1,6 @@
 host: 127.0.0.1
 port: 8000
+database: artifacts/voltguard.db   # kept between restarts; holds the permanent fault-seen flags
 speedup: 1200               # simulated seconds per wall second
 # Held-out test vehicles to replay, as (class, position in the test split).
 # `dropout` removes all frames for a range of snapshots in one session.

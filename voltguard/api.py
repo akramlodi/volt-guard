@@ -1,13 +1,12 @@
 """Read-only FastAPI backend and static dashboard. Every route is a GET."""
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 
-from .config import path
+from .config import ROOT, load, path
 from .models import Scorer
 from .service import MonitorService
 from .store import EventStore
@@ -15,13 +14,12 @@ from .store import EventStore
 INDEX = Path(__file__).parent / "static" / "index.html"
 
 
-def create_app(service: MonitorService | None = None) -> FastAPI:
+def create_app(service: MonitorService | None = None, database=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         svc = service
-        if svc is None:             # one database per run, so replays never mix
-            file = path("artifacts_dir") / "runs" / f"{datetime.now():%Y%m%d-%H%M%S}.db"
-            svc = MonitorService(Scorer(), EventStore(file))
+        if svc is None:
+            svc = MonitorService(Scorer(), EventStore(database or ROOT / load("server")["database"]))
         app.state.svc = svc
         svc.start()
         yield
@@ -49,8 +47,12 @@ def create_app(service: MonitorService | None = None) -> FastAPI:
         return monitor(vin).detail()
 
     @app.get("/api/events")
-    def events(vin: str | None = None, limit: int = Query(100, ge=1, le=1000)):
-        return app.state.svc.store.events(vin, limit)
+    def events(vin: str | None = None, limit: int = Query(100, ge=1, le=1000), all_runs: bool = False):
+        return app.state.svc.store.events(vin, limit, all_runs)
+
+    @app.get("/api/fault-seen")
+    def fault_seen():
+        return app.state.svc.store.fault_seen()
 
     @app.get("/api/windows")
     def windows(vin: str | None = None, limit: int = Query(144, ge=1, le=2000)):

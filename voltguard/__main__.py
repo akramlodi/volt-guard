@@ -14,7 +14,7 @@ COMMANDS = {
 }
 
 
-def run(cmd: str) -> None:
+def run(cmd: str, args) -> None:
     if cmd == "prepare":
         from .dataset import prepare
         prepare()
@@ -42,15 +42,19 @@ def run(cmd: str) -> None:
         from .api import create_app
         from .config import load
         cfg = load("server")
-        uvicorn.run(create_app(), host=cfg["host"], port=cfg["port"], log_level="warning")
+        uvicorn.run(create_app(database=args.db), host=cfg["host"], port=args.port or cfg["port"], log_level="warning")
 
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="voltguard")
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, text in COMMANDS.items():
-        sub.add_parser(name, help=text)
-    run(p.parse_args().cmd)
+        s = sub.add_parser(name, help=text)
+        if name == "serve":
+            s.add_argument("--db", help="event database (default: configs/server.yaml)")
+            s.add_argument("--port", type=int)
+    args = p.parse_args()
+    run(args.cmd, args)
 
 
 if __name__ == "__main__":

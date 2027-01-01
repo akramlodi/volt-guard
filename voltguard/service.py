@@ -53,7 +53,9 @@ class VehicleMonitor:
     def summary(self) -> dict:
         sm = self.engine.sm
         cell, count = sm.top_cell()
+        seen = self.store.fault_seen().get(self.vin)
         return {"vin": self.vin, "dataset_label": self.item["class"], "state": sm.state, "data_ok": sm.data_ok,
+                "fault_seen": seen is not None, "fault_seen_detail": seen,
                 "phase": self.phase, "t": self.time, "progress": round(self.progress, 4),
                 "suspect_cell": cell + 1 if count else None, "confirmed_windows": count}
 
