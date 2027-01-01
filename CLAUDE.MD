@@ -3,10 +3,10 @@
 ## What this is
 VoltGuard is a read-only predictive diagnostics prototype for a high-voltage electric motorcycle, inspired by Raptee's T30. It is not affiliated with Raptee and uses only public specifications. It observes telemetry, scores anomalies with ML, and reports diagnostic states. It never controls any vehicle system.
 
-## Scope: MVP only
-Build only the MVP. The items under "Deferred" are out of scope. Do not build, scaffold, or add dependencies for them until I explicitly ask.
+## Scope
+Build only the active scope. The items under "Deferred" are out of scope. Do not build, scaffold, or add dependencies for them until I explicitly ask.
 
-**MVP:**
+**MVP (done):**
 - Dataset: CH-BatteryGen, using a subset that fits comfortably on a laptop. Do not download the 38 GB Zenodo dataset.
 - Telemetry replay from the dataset onto a simulated CAN bus.
 - Feature windows, an XGBoost baseline, an Isolation Forest, and a compact 1D CNN exported to ONNX and quantized to INT8.
@@ -15,7 +15,13 @@ Build only the MVP. The items under "Deferred" are out of scope. Do not build, s
 - A FastAPI backend serving one static HTML dashboard.
 - Tests and a benchmark script.
 
-**Deferred (do not build):** Prometheus, Next.js, TimescaleDB or PostgreSQL, MQTT sync, the C++ runtime, Raspberry Pi deployment, the RAG assistant, real CAN hardware or SocketCAN, authentication, and OTA updates.
+**Phase 2 (active):**
+- MQTT sync: publish diagnostic events through an offline outbox to a local broker (P2-M1).
+- PostgreSQL as the cloud-side event store (P2-M2). Do not start it before that milestone is requested.
+
+**Deferred (do not build):** Prometheus, Next.js, TimescaleDB, the C++ runtime, Raspberry Pi deployment, real CAN hardware or SocketCAN, authentication, and OTA updates.
+
+**Removed from the project:** the RAG assistant. Do not create code, dependencies, or placeholder files for it.
 
 ## Hard rules
 1. **Read-only.** Never write code that sends commands to a BMS, motor controller, brakes, or any other actuator.
