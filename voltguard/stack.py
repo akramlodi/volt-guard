@@ -1,4 +1,4 @@
-"""Starts and stops the local Mosquitto and PostgreSQL containers with Docker Compose."""
+"""Starts and stops the local Mosquitto, PostgreSQL and Prometheus containers with Docker Compose."""
 import json
 import os
 import shutil
@@ -55,11 +55,15 @@ def available() -> bool:
 class Stack:
     """The Compose project. Tests use their own project name and ports."""
 
-    def __init__(self, project="voltguard", mqtt_port=None, pg_port=None):
+    def __init__(self, project="voltguard", mqtt_port=None, pg_port=None, prometheus_port=None, prometheus_config=None):
         self.mqtt_port = mqtt_port or load("mqtt")["port"]
         self.pg_port = pg_port or load("cloud")["port"]
+        self.prometheus_port = prometheus_port or load("metrics")["prometheus"]["port"]
         self.cmd = [*(compose_command() or ["docker", "compose"]), "-p", project, "-f", str(COMPOSE_FILE)]
-        self.env = docker_env() | {"VOLTGUARD_MQTT_PORT": str(self.mqtt_port), "VOLTGUARD_PG_PORT": str(self.pg_port)}
+        self.env = docker_env() | {"VOLTGUARD_MQTT_PORT": str(self.mqtt_port), "VOLTGUARD_PG_PORT": str(self.pg_port),
+                                   "VOLTGUARD_PROMETHEUS_PORT": str(self.prometheus_port)}
+        if prometheus_config:
+            self.env["VOLTGUARD_PROMETHEUS_CONFIG"] = str(prometheus_config)
 
     def _run(self, *args):
         return self._check([*self.cmd, *args])
@@ -98,18 +102,19 @@ class Stack:
     def broker_version(self) -> str:
         return self._run("exec", "-T", "mosquitto", "sh", "-c", "mosquitto -h | head -1")
 
-    def postgres_usage(self) -> dict:
-        used, limit = self.docker("stats", "--no-stream", "--format", "{{.MemUsage}}", self.container("postgres")).split(" / ")
+    def memory(self, service) -> dict:
+        used, limit = self.docker("stats", "--no-stream", "--format", "{{.MemUsage}}", self.container(service)).split(" / ")
         return {"in_use": used, "container_limit": limit, "docker_vm_total_mib": int(self.docker("info", "--format", "{{.MemTotal}}")) // 2 ** 20}
 
 
 def main(service: str, action: str) -> None:
     if not available():
         raise SystemExit("Docker is not running or Compose is missing. See docs/mqtt.md.")
-    s, name = Stack(), {"broker": "mosquitto", "postgres": "postgres"}[service]
+    s, name = Stack(), {"broker": "mosquitto", "postgres": "postgres", "prometheus": "prometheus"}[service]
+    port = {"broker": s.mqtt_port, "postgres": s.pg_port, "prometheus": s.prometheus_port}[service]
     if action == "up":
         s.up(name)
-        print(f"{service} ready on 127.0.0.1:{s.mqtt_port if service == 'broker' else s.pg_port}")
+        print(f"{service} ready on 127.0.0.1:{port}")
     else:
         s.remove(name)
         print(f"{service} stopped; its data is kept")

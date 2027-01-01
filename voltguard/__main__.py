@@ -15,6 +15,7 @@ COMMANDS = {
     "serve": "replay test vehicles and serve the dashboard",
     "broker": "start or stop the local Mosquitto broker in Docker",
     "postgres": "start or stop the local PostgreSQL database in Docker",
+    "prometheus": "start or stop the local Prometheus server in Docker",
     "publish": "send queued events from the outbox to the broker",
     "consume": "store events from the broker in PostgreSQL",
     "sequences": "check the PostgreSQL events for sequence gaps and out-of-order arrivals",
@@ -66,15 +67,15 @@ def run(cmd: str, args) -> None:
         cfg = load("server")
         uvicorn.run(create_app(database=args.db), host=cfg["host"], port=args.port or cfg["port"], log_level="warning")
 
-    elif cmd in ("broker", "postgres"):
+    elif cmd in ("broker", "postgres", "prometheus"):
         from .stack import main as stack
         stack(cmd, args.action)
     elif cmd == "publish":
         from .publisher import main as publish
-        publish(args.db, args.port)
+        publish(args.db, args.port, args.metrics_port)
     elif cmd == "consume":
         from .consumer import main as consume
-        consume(args.db, args.port)
+        consume(args.db, args.port, args.metrics_port)
     elif cmd == "sequences":
         from .cloud import report_sequences
         from .report import render
@@ -92,11 +93,13 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, text in COMMANDS.items():
         s = sub.add_parser(name, help=text)
-        if name in ("broker", "postgres"):
+        if name in ("broker", "postgres", "prometheus"):
             s.add_argument("action", choices=("up", "down"))
         if name in ("serve", "publish", "consume"):
             s.add_argument("--db", help="SQLite file, or PostgreSQL connection string for consume (default: from configs/)")
             s.add_argument("--port", type=int)
+        if name in ("publish", "consume"):
+            s.add_argument("--metrics-port", type=int, help="port for /metrics (default: from configs/metrics.yaml)")
     args = p.parse_args()
     run(args.cmd, args)
 

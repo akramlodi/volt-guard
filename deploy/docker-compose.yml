@@ -1,4 +1,4 @@
-# Local services only. Both ports are bound to localhost. The broker has no
+# Local services only. All ports are bound to localhost. The broker has no
 # authentication or TLS and the database password is a fixed development value.
 name: voltguard
 services:
@@ -33,6 +33,20 @@ services:
       interval: 1s
       timeout: 4s
       retries: 60
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    ports:
+      - "127.0.0.1:${VOLTGUARD_PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ${VOLTGUARD_PROMETHEUS_CONFIG:-./prometheus.yml}:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
+      interval: 1s
+      timeout: 4s
+      retries: 60
 volumes:
   mosquitto-data:
   postgres-data:
+  prometheus-data:

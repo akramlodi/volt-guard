@@ -1,0 +1,20 @@
+# Scrapes the VoltGuard processes, which run on the host and not in Docker.
+# The ports come from configs/server.yaml and configs/metrics.yaml; a test compares them.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 1s
+storage:
+  tsdb:
+    retention:
+      time: 7d
+      size: 512MB
+scrape_configs:
+  - job_name: edge
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+  - job_name: publisher
+    static_configs:
+      - targets: ["host.docker.internal:9101"]
+  - job_name: consumer
+    static_configs:
+      - targets: ["host.docker.internal:9102"]
