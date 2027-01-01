@@ -1,0 +1,54 @@
+{
+  "note": "Indicative only: one laptop, no thermal control, python-can virtual bus.",
+  "machine": {
+    "platform": "macOS-27.3-arm64-arm-64bit",
+    "arch": "arm64",
+    "cpus": 10,
+    "python": "3.12.14"
+  },
+  "single_window_latency": {
+    "features": {
+      "p50_us": 76.8,
+      "p95_us": 81.5,
+      "p99_us": 84.3
+    },
+    "cnn_channels": {
+      "p50_us": 50.0,
+      "p95_us": 54.9,
+      "p99_us": 59.1
+    },
+    "xgboost": {
+      "p50_us": 23.2,
+      "p95_us": 24.4,
+      "p99_us": 25.4
+    },
+    "isolation_forest": {
+      "p50_us": 3944.3,
+      "p95_us": 7447.7,
+      "p99_us": 12445.6
+    },
+    "cnn_int8": {
+      "p50_us": 12.1,
+      "p95_us": 26.4,
+      "p99_us": 99.9
+    },
+    "cnn_fp32": {
+      "p50_us": 14.3,
+      "p95_us": 16.2,
+      "p99_us": 35.4
+    },
+    "can_snapshot_encode_decode": {
+      "p50_us": 27.7,
+      "p95_us": 42.5,
+      "p99_us": 98.9
+    }
+  },
+  "end_to_end_replay": {
+    "samples": 10270,
+    "wall_s": 2.75,
+    "samples_per_s": 3737,
+    "times_real_time": 37371,
+    "cpu_s": 2.67
+  },
+  "resident_memory_mb": 236
+}

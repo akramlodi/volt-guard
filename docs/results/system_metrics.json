@@ -129,6 +129,23 @@
         }
       }
     },
+    "alert_persistence": {
+      "self_discharge": {
+        "alerted": 4,
+        "returned_to_normal_at_least_once": 4,
+        "service_recommended_at_end": 1
+      },
+      "high_resistance": {
+        "alerted": 6,
+        "returned_to_normal_at_least_once": 0,
+        "service_recommended_at_end": 6
+      },
+      "low_capacity": {
+        "alerted": 6,
+        "returned_to_normal_at_least_once": 2,
+        "service_recommended_at_end": 6
+      }
+    },
     "faulty_cell_localisation": {
       "self_discharge": {
         "correct_cell": 4,
@@ -278,6 +295,23 @@
           "median_delay_h": 1.53,
           "max_delay_h": 4.58
         }
+      }
+    },
+    "alert_persistence": {
+      "self_discharge": {
+        "alerted": 3,
+        "returned_to_normal_at_least_once": 3,
+        "service_recommended_at_end": 1
+      },
+      "high_resistance": {
+        "alerted": 6,
+        "returned_to_normal_at_least_once": 0,
+        "service_recommended_at_end": 6
+      },
+      "low_capacity": {
+        "alerted": 6,
+        "returned_to_normal_at_least_once": 2,
+        "service_recommended_at_end": 5
       }
     },
     "faulty_cell_localisation": {

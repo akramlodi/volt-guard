@@ -7,7 +7,7 @@ from .config import load
 from .dataset import CLASSES, fault_details, load_vehicle, split, write_result
 from .engine import DiagnosticEngine
 from .features import FEATURES, features, make_windows
-from .rules import MONITOR, SERVICE, HardLimits
+from .rules import MONITOR, NORMAL, SERVICE, HardLimits
 from .models import Scorer
 
 
@@ -58,7 +58,9 @@ def _run_vehicle(vin):
     pos = np.array([w["scores"]["xgboost"] > thr["xgboost"] for w in windows])
     named = [ev["detail"]["cell"] for ev in events
              if ev["kind"] == "state_change" and ev["detail"]["to"] == SERVICE and "cell" in ev["detail"]]
-    return {"vin": vin, "label": v.label, "cell": named[0] if named else None, "hours": v.hours, "service": entries({SERVICE}),
+    cleared = any(ev["kind"] == "state_change" and ev["detail"]["from"] == SERVICE
+                  and ev["detail"]["to"] == NORMAL for ev in events)
+    return {"vin": vin, "label": v.label, "cleared": cleared, "final": e.sm.state, "cell": named[0] if named else None, "hours": v.hours, "service": entries({SERVICE}),
             "any": entries({SERVICE, MONITOR}), "hard": sum(ev["kind"] == "hard_limit" for ev in events),
             "model_only": int(pos[0]) + int((pos[1:] & ~pos[:-1]).sum())}
 
@@ -116,6 +118,11 @@ def evaluate(splits=("val", "test")) -> dict:
         h = sum(r["hours"] for r in normal)
         out[s] = {"service_recommended": system_metrics(runs, "service", severity),
                   "monitor_or_higher": system_metrics(runs, "any", severity),
+                  "alert_persistence": {c: {
+                      "alerted": sum(bool(r["service"]) for r in runs if r["label"] == c),
+                      "returned_to_normal_at_least_once": sum(r["cleared"] for r in runs if r["label"] == c),
+                      "service_recommended_at_end": sum(r["final"] == SERVICE for r in runs if r["label"] == c)}
+                      for c in CLASSES[1:]},
                   "faulty_cell_localisation": localisation(runs, details),
                   "hard_limit_trips": {c: sum(r["hard"] for r in runs if r["label"] == c) for c in CLASSES},
                   "model_only_false_alarms_per_100h": round(100 * sum(r["model_only"] for r in normal) / h, 2)}
