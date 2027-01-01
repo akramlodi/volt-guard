@@ -21,6 +21,8 @@ COMMANDS = {
     "sequences": "check the PostgreSQL events for sequence gaps and out-of-order arrivals",
     "outage": "test a broker, consumer and database outage and record the result (needs Docker)",
     "broker-kill": "kill the broker repeatedly and check that no acknowledged event is lost (needs Docker)",
+    "cpp-parity": "check that the C++ service gives the same scores and alerts as Python",
+    "cpp-benchmark": "time the C++ and Python inference paths on the same windows",
 }
 
 
@@ -50,23 +52,31 @@ def run(cmd: str, args) -> None:
         import subprocess
         import sys
 
+        from .cpp_runtime import available as built
         from .stack import available
         steps = ["prepare", "checks", "train", "calibrate", "evaluate", "crossval", "benchmark"]
+        if built():
+            steps += ["cpp-parity", "cpp-benchmark"]
+        else:
+            print("== The C++ service is not built: its checks are skipped, their last recorded results are kept")
         if available():
             steps += ["outage", "broker-kill"]
         else:
             print("== Docker is not running: outage and broker-kill skipped, their last recorded results are kept")
-        for c in (*steps, "sequences"):      # every one of the last three also renders the docs
+        for c in (*steps, "sequences"):      # every step after benchmark also renders the docs
             print(f"== {c}", flush=True)     # fresh process each, so benchmark memory is clean
             subprocess.run([sys.executable, "-m", "voltguard", c], check=True)
     elif cmd == "serve":
         import uvicorn
 
+        from .cpp_runtime import BUILD, available
+        if args.runtime == "cpp" and not available():
+            raise SystemExit(f"the C++ service is not built; run: {BUILD}")
+
         from .api import create_app
         from .config import load
         cfg = load("server")
-        uvicorn.run(create_app(database=args.db), host=cfg["host"], port=args.port or cfg["port"], log_level="warning")
-
+        uvicorn.run(create_app(database=args.db, runtime=args.runtime), host=cfg["host"], port=args.port or cfg["port"], log_level="warning")
     elif cmd in ("broker", "postgres", "prometheus"):
         from .stack import main as stack
         stack(cmd, args.action)
@@ -76,6 +86,9 @@ def run(cmd: str, args) -> None:
     elif cmd == "consume":
         from .consumer import main as consume
         consume(args.db, args.port, args.metrics_port)
+    elif cmd in ("cpp-parity", "cpp-benchmark"):
+        from .cpp_compare import main as compare
+        compare(cmd)
     elif cmd == "sequences":
         from .cloud import report_sequences
         from .report import render
@@ -98,6 +111,8 @@ def main() -> None:
         if name in ("serve", "publish", "consume"):
             s.add_argument("--db", help="SQLite file, or PostgreSQL connection string for consume (default: from configs/)")
             s.add_argument("--port", type=int)
+        if name == "serve":
+            s.add_argument("--runtime", choices=("python", "cpp"), default="python", help="where the models run (default: python)")
         if name in ("publish", "consume"):
             s.add_argument("--metrics-port", type=int, help="port for /metrics (default: from configs/metrics.yaml)")
     args = p.parse_args()
