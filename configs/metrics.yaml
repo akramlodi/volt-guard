@@ -1,0 +1,11 @@
+# Each process serves its own /metrics. `serve` uses its dashboard port (configs/server.yaml).
+# These ports must match deploy/prometheus.yml.
+host: 127.0.0.1
+ports: {publisher: 9101, consumer: 9102}
+# Histogram buckets in seconds. The benchmark counts its windows in the same inference buckets.
+inference_buckets_s: [0.0005, 0.001, 0.002, 0.003, 0.004, 0.005, 0.0075, 0.01, 0.015, 0.025, 0.05, 0.1]
+publish_buckets_s: [0.0001, 0.00025, 0.0005, 0.00075, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
+prometheus:
+  port: 9090
+outage_test:
+  scrape_interval: 1s           # faster than deploy/prometheus.yml, to catch the short outage

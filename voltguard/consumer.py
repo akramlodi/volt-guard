@@ -9,6 +9,7 @@ import psycopg
 from . import payload
 from .cloud import PostgresStore, SequenceConflict
 from .config import load
+from .metrics import ConsumerMetrics
 from .publisher import backoff_delay
 
 
@@ -58,15 +59,16 @@ def register(port=None) -> None:
 
 
 class Consumer:
-    def __init__(self, address, conninfo=None, log=lambda s: print(s, flush=True)):
+    def __init__(self, address, conninfo=None, log=lambda s: print(s, flush=True), metrics=None):
         self.address, self.conninfo, self.log = address, conninfo, log
         self.stop, self.client, self.store = threading.Event(), None, None
+        self.metrics = metrics or ConsumerMetrics()
 
     def _on_message(self, client, userdata, m):
         if self.store is None:               # the database failed; leave the rest unacknowledged
             return
         try:
-            _, text = handle(self.store, m.topic, m.payload)
+            outcome, text = handle(self.store, m.topic, m.payload)
         except psycopg.Error as e:
             if not isinstance(e, (psycopg.OperationalError, psycopg.InterfaceError)):
                 raise                        # a bug, not an outage: stop loudly, message kept
@@ -74,6 +76,7 @@ class Consumer:
             self.store = None
             client.disconnect()
             return
+        self.metrics.handled(outcome)
         if text:
             self.log(text)
         client.ack(m.mid, m.qos)             # only after the commit
@@ -113,9 +116,11 @@ class Consumer:
             self.client.disconnect()
 
 
-def main(conninfo=None, port=None) -> None:
+def main(conninfo=None, port=None, metrics_port=None) -> None:
     cfg = load("mqtt")
     c = Consumer((cfg["host"], port or cfg["port"]), conninfo)
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, c.shutdown)
+    stop_metrics = c.metrics.serve(metrics_port or load("metrics")["ports"]["consumer"])
     c.run()
+    stop_metrics()

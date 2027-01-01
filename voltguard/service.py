@@ -1,5 +1,6 @@
 """Runs replays in background threads and keeps the latest status per vehicle."""
 import threading
+import time
 import traceback
 
 import numpy as np
@@ -8,6 +9,7 @@ from . import replay
 from .config import load
 from .dataset import IDX, N_BASE, load_vehicle, split, vehicle_labels
 from .engine import CanListener, DiagnosticEngine
+from .metrics import EdgeMetrics, TimedScorer
 from .models import MODELS
 
 
@@ -18,11 +20,13 @@ def playlist() -> list:
 
 
 class VehicleMonitor:
-    def __init__(self, item, scorer, store, speedup):
+    def __init__(self, item, scorer, store, speedup, metrics):
         self.item, self.vin, self.store = item, item["vin"], store
-        self.engine = DiagnosticEngine(scorer, lambda e: store.add_event(self.vin, e, self.anomaly_score()),
+        self.metrics = metrics
+        self.engine = DiagnosticEngine(TimedScorer(scorer, metrics.inference), lambda e: store.add_event(self.vin, e, self.anomaly_score()),
                                        lambda w: store.add_window(self.vin, w), models=MODELS)
         self.speedup, self.time, self.progress, self.phase = speedup, 0.0, 0.0, "waiting"
+        self.period = load("dataset")["sample_period_s"] / speedup   # wall time until the next snapshot is due
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name=self.vin, daemon=True)
 
@@ -43,8 +47,10 @@ class VehicleMonitor:
             total, done = sum(len(x) for _, x in vehicle.sessions), 0
             listener, self.phase = CanListener(bus, self.engine), "replaying"
             for t in rep.run(vehicle.sessions, self.stop.is_set):
+                started = time.perf_counter()
                 listener.drain()
                 self.engine.tick(t)          # notices a completely silent bus
+                self.metrics.snapshot_done(time.perf_counter() - started, self.period)
                 done += 1
                 self.time, self.progress = t, min(1.0, done / total)
             self.phase = "stopped" if self.stop.is_set() else "finished"
@@ -81,8 +87,8 @@ class VehicleMonitor:
 class MonitorService:
     def __init__(self, scorer, store, items=None, speedup=None):
         speedup = speedup or load("server")["speedup"]
-        self.store = store
-        self.monitors = {i["vin"]: VehicleMonitor(i, scorer, store, speedup) for i in items or playlist()}
+        self.store, self.metrics = store, EdgeMetrics()
+        self.monitors = {i["vin"]: VehicleMonitor(i, scorer, store, speedup, self.metrics) for i in items or playlist()}
 
     def start(self):
         for m in self.monitors.values():

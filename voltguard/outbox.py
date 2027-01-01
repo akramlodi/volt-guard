@@ -41,6 +41,13 @@ class Outbox:
     def mark_sent(self, row_id):
         self.db.execute("UPDATE outbox SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", (row_id,))
 
+    def depth(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL").fetchone()[0]
+
+    def last_sent(self):
+        """UTC time of the newest acknowledged message, or None."""
+        return self.db.execute("SELECT MAX(sent_at) FROM outbox").fetchone()[0]
+
     def counts(self) -> dict:
         total, sent, most = self.db.execute(
             "SELECT COUNT(*), COUNT(sent_at), COALESCE(MAX(attempts), 0) FROM outbox").fetchone()

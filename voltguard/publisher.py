@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import payload
 from .config import ROOT, load
+from .metrics import PublisherMetrics
 from .outbox import Outbox
 
 
@@ -86,8 +87,9 @@ class MqttTransport:
 
 
 class Publisher:
-    def __init__(self, outbox, transport, log=lambda s: None):
+    def __init__(self, outbox, transport, log=lambda s: None, metrics=None):
         self.outbox, self.transport, self.log = outbox, transport, log
+        self.metrics = metrics or PublisherMetrics(outbox)
         self.stop = threading.Event()
         self.wait = self.stop.wait           # replaced in tests
         self.failures = 0
@@ -98,15 +100,21 @@ class Publisher:
         if row is None:
             return load("mqtt")["poll_interval_s"]
         self.outbox.attempt(row["id"])
+        if row["attempts"]:
+            self.metrics.retries.inc()
+        started = time.perf_counter()
         try:
             self.transport.deliver(payload.topic(row["vehicle"]), row["payload"])
         except OSError as e:
             self.transport.close()
             self.failures += 1
+            self.metrics.failures.inc()
             delay = backoff_delay(self.failures)
             self.log(f"send failed ({e}); {self.outbox.counts()['pending']} queued, next try in {delay:g} s")
             return delay
+        seconds = time.perf_counter() - started
         self.outbox.mark_sent(row["id"])
+        self.metrics.published(seconds)
         if self.failures:
             self.log(f"broker reachable again after {self.failures} failed attempts")
         self.failures = 0                    # only an acknowledged message resets the backoff
@@ -119,8 +127,8 @@ class Publisher:
         self.transport.close()
 
 
-def main(db=None, port=None) -> None:
-    cfg = load("mqtt")
+def main(db=None, port=None, metrics_port=None) -> None:
+    cfg, metrics_port = load("mqtt"), metrics_port or load("metrics")["ports"]["publisher"]
     file = Path(db or ROOT / load("server")["database"])
     file.parent.mkdir(parents=True, exist_ok=True)
     with open(f"{file}.publisher.lock", "w") as lock:
@@ -128,10 +136,14 @@ def main(db=None, port=None) -> None:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:              # two publishers could break the order
             raise SystemExit(f"another publisher is already running for {file}") from None
-        outbox = Outbox(file)
-        p = Publisher(outbox, MqttTransport(cfg["host"], port or cfg["port"]), lambda s: print(s, flush=True))
+        outbox, scraped = Outbox(file), Outbox(file)     # scrapes come from other threads, so they get their own connection
+        metrics = PublisherMetrics(scraped)
+        p = Publisher(outbox, MqttTransport(cfg["host"], port or cfg["port"]), lambda s: print(s, flush=True), metrics)
+        stop_metrics = metrics.serve(metrics_port)
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, lambda *_: p.stop.set())
         print(f"publishing from {file} to {cfg['host']}:{port or cfg['port']}; {outbox.counts()['pending']} queued", flush=True)
         p.run()
+        stop_metrics()
+        scraped.close()
         outbox.close()

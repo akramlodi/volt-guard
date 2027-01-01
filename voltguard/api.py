@@ -3,10 +3,11 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 
 from .config import ROOT, load, path
+from .metrics import CONTENT_TYPE
 from .models import Scorer
 from .service import MonitorService
 from .store import EventStore
@@ -37,6 +38,10 @@ def create_app(service: MonitorService | None = None, database=None) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(INDEX)
+
+    @app.get("/metrics")
+    def metrics():
+        return Response(app.state.svc.metrics.text(), media_type=CONTENT_TYPE)
 
     @app.get("/api/vehicles")
     def vehicles():

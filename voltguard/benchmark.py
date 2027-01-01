@@ -7,7 +7,7 @@ import numpy as np
 import psutil
 
 from . import can_codec as codec, replay
-from .config import path
+from .config import load, path
 from .dataset import load_vehicle, split, write_result
 from .engine import CanListener, DiagnosticEngine
 from .features import channels, features, make_windows
@@ -23,6 +23,20 @@ def _latency(fn, items) -> dict:
         fn(x)
         t.append((time.perf_counter_ns() - a) / 1e3)
     return {f"p{q}_us": round(float(np.percentile(t, q)), 1) for q in (50, 95, 99)}
+
+
+def window_inference(scorer, X, C) -> dict:
+    """Score one window with all three models, as the service does, in its histogram's buckets."""
+    for x, c in zip(X[:20], C[:20]):
+        scorer.score(x, c)
+    t = []
+    for x, c in zip(X, C):
+        a = time.perf_counter()
+        scorer.score(x, c)
+        t.append(time.perf_counter() - a)
+    t, edges = np.array(t), load("metrics")["inference_buckets_s"]
+    return {"windows": len(t)} | {f"p{q}_us": round(float(np.percentile(t, q)) * 1e6, 1) for q in (50, 95, 99)} | {
+        "windows_at_or_below_s": {str(b): int((t <= b).sum()) for b in edges}}
 
 
 def compare_cnn(C, rounds=8) -> dict:
@@ -84,7 +98,7 @@ def benchmark(n=1000) -> dict:
     out = {"note": "Indicative only: one laptop, no thermal control, python-can virtual bus.",
            "machine": {"platform": platform.platform(), "arch": platform.machine(), "cpus": os.cpu_count(),
                        "python": platform.python_version()},
-           "single_window_latency": stages, "cnn_int8_vs_fp32": compare_cnn(C),
+           "single_window_latency": stages, "all_models_one_window": window_inference(scorer, X[:300], C[:300]), "cnn_int8_vs_fp32": compare_cnn(C),
            "end_to_end_replay": {"samples": count, "wall_s": round(wall, 2), "samples_per_s": round(count / wall),
                                  "times_real_time": round(count * 10 / wall), "cpu_s": round(cpu, 2)},
            "resident_memory_mb": round(proc.memory_info().rss / 1e6)}
