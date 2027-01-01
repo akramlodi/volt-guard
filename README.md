@@ -20,19 +20,20 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requi
 
 `python -m voltguard --help` lists the individual steps.
 
-Events and fault-seen flags are kept in `artifacts/voltguard.db` between restarts. Nothing in the program clears a flag. To start again with no history, stop the server and delete that file, or use another one with `serve --db PATH`.
+Events and fault-seen flags are kept in `artifacts/voltguard.db` between restarts. Nothing in the program clears a flag. To start again with no history, stop the server and delete that file, or use another one with `serve --db PATH`. If you also use PostgreSQL, [empty it too](docs/cloud-db.md#starting-again).
 
-### Publish events over MQTT (optional, needs Docker)
+### Publish events over MQTT to PostgreSQL (optional, needs Docker)
 
 Each command runs in its own terminal, alongside `serve`:
 
 ```sh
 .venv/bin/python -m voltguard broker up   # Mosquitto on 127.0.0.1:1883, no authentication
-.venv/bin/python -m voltguard consume     # test consumer, writes artifacts/cloud.db
+.venv/bin/python -m voltguard postgres up # PostgreSQL on 127.0.0.1:5432, development password
+.venv/bin/python -m voltguard consume     # cloud consumer, writes to PostgreSQL
 .venv/bin/python -m voltguard publish     # edge publisher, sends the outbox
 ```
 
-State changes and fault-seen flags are queued on disk and survive broker outages. `python -m voltguard outage` proves it and records the result. See [docs/mqtt.md](docs/mqtt.md) for Docker setup, the payload and the delivery guarantees.
+State changes and fault-seen flags are queued on disk, survive broker and database outages, and are stored once each. `python -m voltguard outage` and `python -m voltguard broker-kill` test this and record the results. See [docs/mqtt.md](docs/mqtt.md) for Docker setup, the payload and the delivery guarantees, and [docs/cloud-db.md](docs/cloud-db.md) for the database.
 
 ## Results
 
@@ -78,8 +79,8 @@ INT8 quantization reduced the model file by 39.6%. On this machine it was also s
 
 | CNN, one window | Size | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- | --- |
-| float32 | 27.0 KiB | 12.9 | 13.6 | 13.8 |
-| INT8 | 16.3 KiB | 10.1 | 10.6 | 10.8 |
+| float32 | 27.0 KiB | 13.1 | 14.2 | 19.7 |
+| INT8 | 16.3 KiB | 10.3 | 11.0 | 16.4 |
 
 Indicative only: one laptop, with calls to the two models alternated.
 <!-- end:readme-int8 -->
@@ -101,9 +102,10 @@ dataset -> CAN replay -> snapshot checks -> hard limits ------------------+
 | Path | Contents |
 |---|---|
 | `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server, MQTT |
-| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `broker`, `outage`, `evaluate`, `crossval`, `benchmark`, `report` |
+| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `cloud`, `stack`, `outage`, `evaluate`, `crossval`, `benchmark`, `report` |
 | `deploy/` | Docker Compose file and Mosquitto config |
-| `docs/` | [MQTT](docs/mqtt.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
+| `migrations/`, `queries/` | PostgreSQL schema and report query |
+| `docs/` | [MQTT](docs/mqtt.md), [cloud database](docs/cloud-db.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
 
 ## Data licence
 

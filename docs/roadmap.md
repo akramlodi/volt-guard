@@ -10,7 +10,7 @@
 | M6 | Benchmark and final documentation | done |
 | H1 | Hardening: fault-seen flag, INT8 wording, cross-validation, rerun checks | done |
 | P2-M1 | MQTT event publishing with an offline outbox | done |
-| P2-M2 | PostgreSQL as the cloud event store | not started |
+| P2-M2 | PostgreSQL as the cloud event store, broker durability | done |
 
 Deferred items are listed in CLAUDE.md and are not started. The RAG assistant has been removed from the project.
 
