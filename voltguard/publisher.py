@@ -41,6 +41,8 @@ class MqttTransport:
         c.connect_timeout = self.cfg["connect_timeout_s"]
         c.on_connect = lambda cl, u, flags, reason, props: (self.down if reason.is_failure else self.up).set()
         c.on_disconnect = lambda *a: self.down.set()
+        self.answered = threading.Event()
+        c.on_unsubscribe = lambda *a: self.answered.set()
         self.client = c
         c.connect(*self.address, keepalive=self.cfg["keepalive_s"])
         c.loop_start()
@@ -48,19 +50,31 @@ class MqttTransport:
             raise SendError("no CONNACK")
 
     def deliver(self, topic: str, body: str) -> None:
-        """Return only once the broker has sent PUBACK; raise OSError otherwise."""
+        """Return only once the broker has acknowledged and saved the message; raise OSError otherwise.
+
+        Mosquitto sends PUBACK just before it commits the message, so PUBACK alone does
+        not survive a kill at that moment. It commits before it reads its next packet,
+        so the answer to any later request proves the commit. The request used here is
+        an UNSUBSCRIBE from a topic we never subscribed to, which changes nothing.
+        """
         if self.client is None or self.down.is_set():
             self.close()
             self._connect()
-        info = self.client.publish(topic, body, qos=1)
         deadline = time.monotonic() + self.cfg["ack_timeout_s"]
-        try:
-            while not info.is_published():
+
+        def until(done, wait, what):
+            while not done():
                 if self.down.is_set():
-                    raise SendError("connection lost before PUBACK")
+                    raise SendError(f"connection lost before {what}")
                 if time.monotonic() > deadline:
-                    raise SendError("no PUBACK")
-                info.wait_for_publish(0.05)
+                    raise SendError(f"no {what}")
+                wait(0.05)
+        try:
+            info = self.client.publish(topic, body, qos=1)
+            until(info.is_published, info.wait_for_publish, "PUBACK")
+            self.answered.clear()
+            self.client.unsubscribe("voltguard/commit-check")
+            until(self.answered.is_set, self.answered.wait, "commit confirmation")
         except (RuntimeError, ValueError) as e:
             raise SendError(str(e)) from None
 
