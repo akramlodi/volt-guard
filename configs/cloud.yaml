@@ -1,0 +1,9 @@
+# Cloud-side PostgreSQL. Local development credentials, matching deploy/docker-compose.yml.
+# VOLTGUARD_PG_DSN overrides all of this.
+host: 127.0.0.1
+port: 5432
+dbname: voltguard
+user: voltguard
+password: voltguard
+connect_timeout: 5
+statement_timeout_s: 10

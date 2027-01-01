@@ -1,4 +1,5 @@
-# Local MQTT broker only. Bound to localhost, no authentication or TLS.
+# Local services only. Both ports are bound to localhost. The broker has no
+# authentication or TLS and the database password is a fixed development value.
 name: voltguard
 services:
   mosquitto:
@@ -15,5 +16,23 @@ services:
       interval: 1s
       timeout: 4s
       retries: 20
+  postgres:
+    image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment:
+      POSTGRES_USER: voltguard
+      POSTGRES_PASSWORD: voltguard
+      POSTGRES_DB: voltguard
+    ports:
+      - "127.0.0.1:${VOLTGUARD_PG_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      # Over TCP, because the first start runs a temporary socket-only server.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "voltguard", "-d", "voltguard"]
+      interval: 1s
+      timeout: 4s
+      retries: 60
 volumes:
   mosquitto-data:
+  postgres-data:
