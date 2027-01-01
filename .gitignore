@@ -1,0 +1,10 @@
+.DS_Store
+.venv/
+__pycache__/
+.pytest_cache/
+.hypothesis/
+# CH-BatteryGen is CC BY-NC-SA with a no-redistribution clause: never commit it.
+data/
+artifacts/
+*.db
+*.db-*

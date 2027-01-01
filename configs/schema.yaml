@@ -1,0 +1,20 @@
+# PLACEHOLDER schema. This is VoltGuard's own message layout, not Raptee's.
+# `valid` is the plausible sensor range; a value outside it is treated as bad
+# data, not as a fault.
+signals:
+  sum_voltage:   {unit: V,   scale: 0.1,   offset: 0,   valid: [40.0, 130.0]}
+  sum_current:   {unit: A,   scale: 0.1,   offset: 0,   valid: [-600.0, 600.0], note: "positive = discharge"}
+  soc:           {unit: "%", scale: 1,     offset: 0,   valid: [0, 100]}
+  charge_status: {unit: enum, scale: 1,    offset: 0,   valid: [1, 3], note: "1 = charging, 3 = driving or standing"}
+  max_temp:      {unit: degC, scale: 1,    offset: -40, valid: [-40, 125]}
+  min_temp:      {unit: degC, scale: 1,    offset: -40, valid: [-40, 125]}
+  cell_voltage:  {unit: V,   scale: 0.001, offset: 0,   valid: [1.0, 5.0]}
+can:
+  interface: virtual        # the only interface the code accepts
+  bitrate: 500000           # nominal, for bus-load estimates only
+  ids:
+    session: 0x100          # session start / end marker
+    pack: 0x110             # voltage, current, SOC, charge status
+    thermal: 0x111          # max / min temperature
+    cells_base: 0x120       # 0x120 + k carries cells 3k+1 .. 3k+3
+  cells_per_frame: 3

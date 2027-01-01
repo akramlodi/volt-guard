@@ -1,0 +1,26 @@
+# CH-BatteryGen v1.0 subset definition.
+release:
+  base_url: https://github.com/CH-BatteryGen/dataset-warehouse/releases/download/v1.0.0
+  archive: V1.0.7z
+  archive_sha256: 2bce2a26720519833f8a0b73e7af95bb6ab8ac997cc62afc3d320c67fd02be21
+  details: faults.details.-.LFP.batteries.xlsx
+  details_sha256: 583411788a3c5b90d43d27de87493d36dfff93da01493e69f503e6c0a84e3e6b
+paths:
+  archive_dir: data/raw/archive
+  extracted_dir: data/raw/extracted
+  processed_dir: data/processed
+  artifacts_dir: artifacts
+  results_dir: docs/results
+chemistry: LFP
+n_cells: 28
+sample_period_s: 10
+split:
+  seed: 7
+  fractions: {train: 0.6, val: 0.2, test: 0.2}
+# Every 28-cell LFP vehicle in the release. 124-cell packs are excluded: no
+# high-resistance or low-capacity vehicle has one, so pack size leaks the label.
+vehicles:
+  low_capacity: [71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100]
+  self_discharge: [3, 10, 11, 12, 13, 15, 16, 20, 21, 24, 25, 26, 29, 32, 33, 35, 38, 39, 40]
+  high_resistance: [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70]
+  normal: [111, 113, 117, 124, 128, 132, 136, 137, 143, 149, 153, 158, 168, 170, 177, 182, 186, 187, 189, 195, 202, 203, 204, 211, 213, 214, 220, 225, 227, 233, 236, 237, 238, 245, 247, 248, 252, 258, 267, 278, 281, 282, 287, 289, 290, 301, 303, 320, 324, 327, 329, 340, 346, 348, 350, 353, 356, 363, 367, 371, 373, 380, 385, 386, 391, 393, 398, 406, 409, 418, 419, 424, 431, 437, 439, 443, 445, 446, 450, 453, 458, 459, 462, 468, 473, 488, 496, 499]
