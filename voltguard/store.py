@@ -4,13 +4,17 @@ One database is kept across restarts. Each start of the program is a new run, so
 replays of the same vehicle do not mix. Fault-seen flags are per vehicle and span
 all runs. They are written in the same transaction as the event that causes them,
 and nothing in this codebase clears them.
+
+State changes and newly set flags are also queued for MQTT in that transaction, so
+an event is never stored without its message or the other way round.
 """
 import json
 import sqlite3
 import threading
 from pathlib import Path
 
-from .rules import MONITOR, SERVICE
+from . import outbox
+from .rules import MONITOR, SERVICE, UNAVAILABLE
 
 _SEVERITY = {MONITOR: 1, SERVICE: 2}
 _SCHEMA = """
@@ -38,31 +42,40 @@ class EventStore:
         self.lock = threading.Lock()
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
-        self.db.executescript(_SCHEMA)
+        self.db.executescript(_SCHEMA + outbox.SCHEMA)
         self.run = self.db.execute("INSERT INTO runs DEFAULT VALUES").lastrowid
 
-    def add_event(self, vehicle, e):
+    def add_event(self, vehicle, e, score=None):
+        """`score` is the latest anomaly score, if any. It is only used in the MQTT payload."""
         detail = json.dumps(e["detail"])
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 self.db.execute("INSERT INTO events(run,vehicle,t,session,kind,state,detail) VALUES(?,?,?,?,?,?,?)",
                                 (self.run, vehicle, e["t"], e["session"], e["kind"], e["state"], detail))
-                if e["state"] in _SEVERITY:
-                    self._flag(vehicle, e, detail)
+                newly_flagged = e["state"] in _SEVERITY and self._flag(vehicle, e, detail)
+                kinds = ["state_change"] if e["kind"] == "state_change" else []
+                kinds += ["fault_seen_change"] if newly_flagged else []
+                if kinds:
+                    seen = self.db.execute("SELECT 1 FROM fault_seen WHERE vehicle=?", (vehicle,)).fetchone()
+                    for kind in kinds:
+                        outbox.enqueue(self.db, vehicle, kind, state=e["state"], sim_time_s=e["t"],
+                                       anomaly_score=None if e["state"] == UNAVAILABLE else score,
+                                       fault_seen=seen is not None, suspected_cell=e["detail"].get("cell"))
                 self.db.execute("COMMIT")
             except BaseException:
                 self.db.execute("ROLLBACK")
                 raise
 
-    def _flag(self, vehicle, e, detail):
-        """Set the flag once; afterwards only worst_state can rise."""
+    def _flag(self, vehicle, e, detail) -> bool:
+        """Set the flag once; afterwards only worst_state can rise. True if newly set."""
         old = self.db.execute("SELECT worst_state FROM fault_seen WHERE vehicle=?", (vehicle,)).fetchone()
         if old is None:
             self.db.execute("INSERT INTO fault_seen(vehicle,first_run,first_t,first_state,worst_state,first_detail) "
                             "VALUES(?,?,?,?,?,?)", (vehicle, self.run, e["t"], e["state"], e["state"], detail))
         elif _SEVERITY[e["state"]] > _SEVERITY[old["worst_state"]]:
             self.db.execute("UPDATE fault_seen SET worst_state=? WHERE vehicle=?", (e["state"], vehicle))
+        return old is None
 
     def fault_seen(self) -> dict:
         """{vehicle: details} for every vehicle that has ever had a Monitor or Service event."""

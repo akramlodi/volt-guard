@@ -1,0 +1,17 @@
+host: 127.0.0.1
+port: 1883
+topic_prefix: voltguard/v1      # events go to <prefix>/vehicles/<vehicle_id>/events
+keepalive_s: 15
+connect_timeout_s: 5
+ack_timeout_s: 10               # no PUBACK within this time counts as a failed attempt
+poll_interval_s: 0.5            # how often the publisher looks for new outbox rows
+backoff: {initial_s: 1, factor: 2, max_s: 30}
+consumer:
+  client_id: voltguard-cloud    # fixed, so the broker queues messages while it is away
+  database: artifacts/cloud.db
+outage_test:
+  vehicles: 3
+  events_online: 30
+  events_during_outage: 300
+  events_after: 30
+  outage_s: 8

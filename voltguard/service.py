@@ -20,11 +20,16 @@ def playlist() -> list:
 class VehicleMonitor:
     def __init__(self, item, scorer, store, speedup):
         self.item, self.vin, self.store = item, item["vin"], store
-        self.engine = DiagnosticEngine(scorer, lambda e: store.add_event(self.vin, e),
+        self.engine = DiagnosticEngine(scorer, lambda e: store.add_event(self.vin, e, self.anomaly_score()),
                                        lambda w: store.add_window(self.vin, w), models=MODELS)
         self.speedup, self.time, self.progress, self.phase = speedup, 0.0, 0.0, "waiting"
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, name=self.vin, daemon=True)
+
+    def anomaly_score(self):
+        """Lowest gate-model score in the latest window: every gate model must be high to confirm one."""
+        w = self.engine.last_window
+        return min(w["scores"][m] for m in self.engine.gate) if w else None
 
     def _fault(self, session, i, frames):
         d = self.item.get("dropout")
