@@ -1,0 +1,5 @@
+# Inference runtime, read by Python and by the C++ service. Keep it flat: the C++ parser is minimal.
+# XGBoost in Python uses intra_op_threads as its thread count.
+intra_op_threads: 1
+inter_op_threads: 1
+cpp_binary: build/cpp/voltguard-inference

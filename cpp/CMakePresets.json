@@ -1,0 +1,20 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {"name": "release", "binaryDir": "${sourceDir}/../build/cpp", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
+    {"name": "sanitize", "binaryDir": "${sourceDir}/../build/cpp-sanitize",
+     "cacheVariables": {"CMAKE_BUILD_TYPE": "RelWithDebInfo", "VOLTGUARD_SANITIZE": "ON"}}
+  ],
+  "buildPresets": [
+    {"name": "release", "configurePreset": "release", "jobs": 4},
+    {"name": "sanitize", "configurePreset": "sanitize", "jobs": 4}
+  ],
+  "testPresets": [
+    {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}},
+    {"name": "sanitize", "configurePreset": "sanitize", "output": {"outputOnFailure": true}}
+  ],
+  "workflowPresets": [
+    {"name": "release", "steps": [{"type": "configure", "name": "release"}, {"type": "build", "name": "release"}, {"type": "test", "name": "release"}]},
+    {"name": "sanitize", "steps": [{"type": "configure", "name": "sanitize"}, {"type": "build", "name": "sanitize"}, {"type": "test", "name": "sanitize"}]}
+  ]
+}
