@@ -38,8 +38,11 @@ There is no authentication on the endpoints or the UI, so keep them on localhost
 ## Reading them correctly
 
 - **Time since the last publish grows when there is nothing to send.** Events are rare, so this alone is not a fault. Combine it with the outbox depth, as in the example query.
-- **The deadline depends on the replay speed.** It is the 10 s sample period divided by `speedup` in `configs/server.yaml`. At the default 1200 times real time that is about 8 ms, shared by five vehicles in one Python process, so some misses are normal. At real time it would be 10 s.
-- **Inference latency is higher here than in the benchmark**, which scores one window at a time with nothing else running. Both count windows in the same buckets.
+<!-- generated:metrics-caveats -->
+- **The missed-deadline counter only means something at real-time replay.** The outage test replays at 1,200 times real time, which leaves 8.33 ms per snapshot instead of 10 s. Its 275 missed deadlines are an artefact of the test speed, not a failure of the service.
+- **Inference latency in the running service is not directly comparable with the benchmark.** The service's figure (about 7.5 ms at p50) includes overhead that the benchmark does not, because 5 vehicles are replayed and scored by threads of one Python process. The benchmark scores one window at a time with nothing else running.
+<!-- end:metrics-caveats -->
+- The deadline is the 10 s sample period divided by `speedup` in `configs/server.yaml`. Set `speedup: 1` before using the counter to judge the service.
 - **Counters start at zero when a process starts.** `rate()` and `increase()` allow for that. Counts made after the last scrape before a crash are lost, so use the database, not Prometheus, to check for lost events.
 - **No metric has a vehicle label.** Per-vehicle state is in the API and the databases.
 

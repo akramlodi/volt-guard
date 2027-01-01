@@ -141,6 +141,9 @@ Resident memory: edge 244 MB, publisher 78 MB, consumer 89 MB. Prometheus 3.17.0
 
 Measured 2027-01-01T06:55:47+00:00. Latencies are estimated from histogram buckets and are indicative only.
 
+- **The missed-deadline counter only means something at real-time replay.** The outage test replays at 1,200 times real time, which leaves 8.33 ms per snapshot instead of 10 s. Its 275 missed deadlines are an artefact of the test speed, not a failure of the service.
+- **Inference latency in the running service is not directly comparable with the benchmark.** The service's figure (about 7.5 ms at p50) includes overhead that the benchmark does not, because 5 vehicles are replayed and scored by threads of one Python process. The benchmark scores one window at a time with nothing else running.
+
 ## MQTT and PostgreSQL: broker-kill test
 
 The broker was killed with SIGKILL 20 times, 10 of them in the middle of a burst and the rest right after the last acknowledgement. The consumer had never run, so the events existed only in the broker. Of 803 acknowledged events, **0 were lost**.

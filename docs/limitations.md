@@ -33,6 +33,6 @@
 - Benchmark figures are indicative only. They come from one laptop with no thermal control.
 - The MQTT broker has no authentication or TLS, and PostgreSQL uses a fixed development password. Prometheus and the `/metrics` endpoints have no authentication either. All are bound to localhost. Delivery limits are listed in [mqtt.md](mqtt.md).
 - Surviving a broker kill depends on how Mosquitto 2.1.4 orders its work, not on the MQTT standard. Power loss is not tested.
-- Metrics counters reset when a process restarts, and counts since the last scrape are lost in a crash. At the default replay speed some processing deadlines are missed. See [metrics.md](metrics.md#reading-them-correctly).
+- Metrics counters reset when a process restarts, and counts since the last scrape are lost in a crash. The missed-deadline counter is only meaningful at real-time replay. See [metrics.md](metrics.md#reading-them-correctly).
 - There are no alerting rules and no Grafana.
 - The API has no authentication and listens on localhost only.

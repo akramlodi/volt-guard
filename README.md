@@ -36,6 +36,13 @@ Each command runs in its own terminal, alongside `serve`:
 
 State changes and fault-seen flags are queued on disk, survive broker and database outages, and are stored once each. `python -m voltguard outage` and `python -m voltguard broker-kill` test this and record the results. See [docs/mqtt.md](docs/mqtt.md) for Docker setup, the payload and the delivery guarantees, and [docs/cloud-db.md](docs/cloud-db.md) for the database. `serve`, `publish` and `consume` each expose Prometheus metrics, listed with example queries in [docs/metrics.md](docs/metrics.md). To stop the containers and keep their data, use `down` instead of `up`.
 
+When reading the metrics:
+
+<!-- generated:readme-metrics -->
+- **The missed-deadline counter only means something at real-time replay.** The outage test replays at 1,200 times real time, which leaves 8.33 ms per snapshot instead of 10 s. Its 275 missed deadlines are an artefact of the test speed, not a failure of the service.
+- **Inference latency in the running service is not directly comparable with the benchmark.** The service's figure (about 7.5 ms at p50) includes overhead that the benchmark does not, because 5 vehicles are replayed and scored by threads of one Python process. The benchmark scores one window at a time with nothing else running.
+<!-- end:readme-metrics -->
+
 ## Results
 
 <!-- generated:readme-results -->
