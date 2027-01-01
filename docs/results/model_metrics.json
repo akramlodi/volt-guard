@@ -92,10 +92,6 @@
     "current_absmax": 0.0287,
     "res_min2": 0.0264
   },
-  "leak_probe": {
-    "description": "XGBoost on operating-context features only; 0.5 means no leakage.",
-    "test_roc_auc": 0.5551
-  },
   "cnn": {
     "parameters": 6625,
     "val_pr_auc_by_epoch": [

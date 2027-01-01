@@ -145,6 +145,17 @@ def make_split(labels: dict, fractions: dict, seed: int) -> dict:
     return out
 
 
+def make_folds(labels: dict, k: int, seed: int) -> list:
+    """Partition vehicle IDs into k folds, stratified by class."""
+    rng, out, offset = np.random.default_rng(seed), [[] for _ in range(k)], 0
+    for c in CLASSES:
+        vins = sorted((v for v, l in labels.items() if l == c), key=lambda v: int(v[4:]))
+        for n, i in enumerate(rng.permutation(len(vins))):
+            out[(n + offset) % k].append(vins[i])
+        offset += len(vins)          # keeps fold sizes even
+    return out
+
+
 def split() -> dict:
     s = load("dataset")["split"]
     return make_split(vehicle_labels(), s["fractions"], s["seed"])

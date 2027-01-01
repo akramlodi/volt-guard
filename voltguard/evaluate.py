@@ -40,10 +40,10 @@ def calibrate() -> dict:
     return out
 
 
-def _run_vehicle(vin):
+def _run_vehicle(vin, artifacts=None):
     """Run the real online engine over every session of a vehicle."""
     v, events, windows = load_vehicle(vin), [], []
-    e = DiagnosticEngine(Scorer(), events.append, windows.append)
+    e = DiagnosticEngine(Scorer(artifacts), events.append, windows.append)
     dt, t = e.dt, 0.0            # no key-off gap, so t is cumulative operating time
     for sid, (_, x) in enumerate(v.sessions):
         e.session_start(t, sid)
@@ -63,6 +63,11 @@ def _run_vehicle(vin):
     return {"vin": vin, "label": v.label, "cleared": cleared, "final": e.sm.state, "cell": named[0] if named else None, "hours": v.hours, "service": entries({SERVICE}),
             "any": entries({SERVICE, MONITOR}), "hard": sum(ev["kind"] == "hard_limit" for ev in events),
             "model_only": int(pos[0]) + int((pos[1:] & ~pos[:-1]).sum())}
+
+
+def run_vehicles(vins, artifacts=None) -> list:
+    with ProcessPoolExecutor(6) as ex:
+        return list(ex.map(_run_vehicle, vins, [artifacts] * len(vins)))
 
 
 def _wilson(k, n, z=1.96):
@@ -85,7 +90,7 @@ def system_metrics(runs, key, severity) -> dict:
                 "median_delay_h": round(float(np.median(d)), 2) if d else None,
                 "max_delay_h": round(float(max(d)), 2) if d else None}
     return {
-        "precision": round(p, 4), "recall": round(rec, 4), "f1": round(2 * p * rec / (p + rec), 4) if p + rec else 0.0,
+        "precision": round(p, 4), "precision_95ci": _wilson(tp, tp + fp), "recall": round(rec, 4), "f1": round(2 * p * rec / (p + rec), 4) if p + rec else 0.0,
         "recall_95ci": _wilson(tp, len(faulty)),
         "false_alarm_vehicles": fp, "normal_vehicles": len(normal), "false_alarm_vehicle_rate_95ci": _wilson(fp, len(normal)),
         "false_alarms": alarms, "normal_hours": round(hours, 1),
@@ -112,8 +117,7 @@ def evaluate(splits=("val", "test")) -> dict:
     out = {"note": "Vehicle-level results from the online engine. Delay is operating hours from the start of a "
                    "faulty vehicle's recording to its first alert, because the dataset has no fault onset time."}
     for s in splits:
-        with ProcessPoolExecutor(6) as ex:
-            runs = list(ex.map(_run_vehicle, split()[s]))
+        runs = run_vehicles(split()[s])
         normal = [r for r in runs if r["label"] == "normal"]
         h = sum(r["hours"] for r in normal)
         out[s] = {"service_recommended": system_metrics(runs, "service", severity),

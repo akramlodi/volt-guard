@@ -12,7 +12,7 @@ from .features import CONTEXT, FEATURES, HEALTH, N_CHANNELS, channels, features,
 
 MODELS = ("xgboost", "isolation_forest", "cnn_int8")
 _HEALTH_IDX = [FEATURES.index(f) for f in HEALTH]
-_CONTEXT_IDX = [FEATURES.index(f) for f in CONTEXT]
+CONTEXT_IDX = [FEATURES.index(f) for f in CONTEXT]
 
 
 def _vehicle_windows(vin):
@@ -30,6 +30,12 @@ def build(vins) -> dict:
             "cls": np.repeat([p[2] for p in parts], n), "vin": np.repeat(vins, n)}
 
 
+def take(d, vins) -> dict:
+    """Rows of a built window set that belong to the given vehicles."""
+    m = np.isin(d["vin"], vins)
+    return {k: v[m] for k, v in d.items()}
+
+
 def _weights(d) -> np.ndarray:
     """Equal total weight per vehicle, then per binary class."""
     _, inv, cnt = np.unique(d["vin"], return_inverse=True, return_counts=True)
@@ -39,11 +45,11 @@ def _weights(d) -> np.ndarray:
     return (w * len(w) / 2).astype(np.float32)
 
 
-def train_xgboost(tr, va, cols=None):
+def train_xgboost(tr, va, cols=None, seed=None):
     import xgboost as xgb
     cols = cols or list(range(len(FEATURES)))
     m = xgb.XGBClassifier(**load("models")["xgboost"], eval_metric="aucpr", n_jobs=6,
-                          random_state=load("models")["seed"])
+                          random_state=load("models")["seed"] if seed is None else seed)
     m.fit(tr["X"][:, cols], tr["cls"] > 0, sample_weight=_weights(tr),
           eval_set=[(va["X"][:, cols], va["cls"] > 0)], sample_weight_eval_set=[_weights(va)], verbose=False)
     return m
@@ -67,13 +73,13 @@ def build_cnn():
                          nn.Flatten(), nn.Linear(c, 1))
 
 
-def train_cnn(tr, va):
+def train_cnn(tr, va, seed):
     import copy
 
     import torch
     from sklearn.metrics import average_precision_score
     cfg = load("models")["cnn"]
-    torch.manual_seed(load("models")["seed"])
+    torch.manual_seed(seed)
     torch.set_num_threads(4)
     net = build_cnn()
     opt = torch.optim.AdamW(net.parameters(), lr=cfg["learning_rate"], weight_decay=cfg["weight_decay"])
@@ -143,7 +149,8 @@ class Scorer:
         a = artifacts or path("artifacts_dir")
         self.xgb = xgb.Booster(model_file=str(a / "xgboost.json"))
         self.xgb.set_param({"nthread": 1})
-        self.iforest = joblib.load(a / "isolation_forest.joblib")
+        forest = a / "isolation_forest.joblib"      # advisory, so cross-validation folds omit it
+        self.iforest = joblib.load(forest) if forest.exists() else None
         self.cnn = onnx_session(a / "cnn_int8.onnx")
         meta = a / "thresholds.json"
         self.thresholds = json.loads(meta.read_text()) if meta.exists() else {}
@@ -171,28 +178,38 @@ def window_metrics(score, threshold, d) -> dict:
     return {k: round(float(v), 4) for k, v in out.items()}
 
 
+def fit_gate_models(tr, va, out, seed):
+    """Train, export and calibrate the two models that gate alerts."""
+    out.mkdir(parents=True, exist_ok=True)
+    xgbm = train_xgboost(tr, va, seed=seed)
+    xgbm.get_booster().save_model(out / "xgboost.json")
+    net, history = train_cnn(tr, va, seed)
+    rng = np.random.default_rng(seed)
+    export_cnn(net, tr["C"][rng.choice(len(tr["C"]), load("models")["cnn"]["calibration_windows"], replace=False)], out)
+    calibrate_thresholds(out, va, ("xgboost", "cnn_int8"))
+    return xgbm, net, history
+
+
+def calibrate_thresholds(out, va, names) -> tuple:
+    (out / "thresholds.json").unlink(missing_ok=True)
+    val, q = Scorer(out).score(va["X"], va["C"], names), 1 - load("models")["target_window_fpr"]
+    thr = {m: float(np.quantile(v[va["cls"] == 0], q)) for m, v in val.items()}
+    (out / "thresholds.json").write_text(json.dumps(thr, indent=2))
+    return val, thr
+
+
 def train() -> dict:
     cfg, out, sp = load("models"), path("artifacts_dir"), split()
     out.mkdir(parents=True, exist_ok=True)
     print("building windows ...")
     tr, va, te = (build(sp[k]) for k in ("train", "val", "test"))
     print(f"  train {len(tr['X'])}, val {len(va['X'])}, test {len(te['X'])}")
-    xgbm = train_xgboost(tr, va)
-    xgbm.get_booster().save_model(out / "xgboost.json")
     joblib.dump(train_isolation_forest(tr), out / "isolation_forest.joblib")
-    net, history = train_cnn(tr, va)
-    rng = np.random.default_rng(cfg["seed"])
-    export_cnn(net, tr["C"][rng.choice(len(tr["C"]), cfg["cnn"]["calibration_windows"], replace=False)], out)
-
-    (out / "thresholds.json").unlink(missing_ok=True)
-    s = Scorer(out)
-    val, test = s.score(va["X"], va["C"]), s.score(te["X"], te["C"])
-    thr = {m: float(np.quantile(v[va["cls"] == 0], 1 - cfg["target_window_fpr"])) for m, v in val.items()}
-    (out / "thresholds.json").write_text(json.dumps(thr, indent=2))
+    xgbm, net, history = fit_gate_models(tr, va, out, cfg["seed"])
+    val, thr = calibrate_thresholds(out, va, MODELS)
+    test = Scorer(out).score(te["X"], te["C"])
 
     fp32 = onnx_session(out / "cnn_fp32.onnx", 4).run(None, {"x": te["C"]})[0][:, 0]
-    probe = train_xgboost(tr, va, _CONTEXT_IDX)
-    from sklearn.metrics import roc_auc_score
     result = {
         "note": "Window-level, model-only scores. The system never alerts on these alone.",
         "windows": {"train": len(tr["X"]), "val": len(va["X"]), "test": len(te["X"])},
@@ -201,9 +218,6 @@ def train() -> dict:
         "test": {m: window_metrics(test[m], thr[m], te) for m in MODELS},
         "xgboost_feature_gain": {k: round(float(v), 4) for k, v in sorted(
             zip(FEATURES, xgbm.feature_importances_), key=lambda t: -t[1])[:10]},
-        "leak_probe": {"description": "XGBoost on operating-context features only; 0.5 means no leakage.",
-                       "test_roc_auc": round(float(roc_auc_score(
-                           te["cls"] > 0, probe.predict_proba(te["X"][:, _CONTEXT_IDX])[:, 1])), 4)},
         "cnn": {"parameters": sum(p.numel() for p in net.parameters()), "val_pr_auc_by_epoch": history,
                 "fp32_bytes": (out / "cnn_fp32.onnx").stat().st_size,
                 "int8_bytes": (out / "cnn_int8.onnx").stat().st_size,

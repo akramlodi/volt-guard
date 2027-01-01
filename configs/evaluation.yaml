@@ -1,0 +1,10 @@
+# Cross-validation over vehicle IDs. Every vehicle is tested exactly once, by
+# models that never saw it.
+cross_validation:
+  folds: 5
+  seed: 11
+bootstrap:
+  samples: 4000
+  seed: 3
+# The report fails if the operating-context-only model beats this mean ROC AUC.
+leak_probe_max_auc: 0.65

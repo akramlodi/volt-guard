@@ -3,6 +3,10 @@
   "val": {
     "service_recommended": {
       "precision": 0.9412,
+      "precision_95ci": [
+        0.73,
+        0.99
+      ],
       "recall": 1.0,
       "f1": 0.9697,
       "recall_95ci": [
@@ -67,6 +71,10 @@
     },
     "monitor_or_higher": {
       "precision": 0.8889,
+      "precision_95ci": [
+        0.672,
+        0.969
+      ],
       "recall": 1.0,
       "f1": 0.9412,
       "recall_95ci": [
@@ -171,6 +179,10 @@
   "test": {
     "service_recommended": {
       "precision": 1.0,
+      "precision_95ci": [
+        0.796,
+        1.0
+      ],
       "recall": 0.9375,
       "f1": 0.9677,
       "recall_95ci": [
@@ -235,6 +247,10 @@
     },
     "monitor_or_higher": {
       "precision": 0.8824,
+      "precision_95ci": [
+        0.657,
+        0.967
+      ],
       "recall": 0.9375,
       "f1": 0.9091,
       "recall_95ci": [

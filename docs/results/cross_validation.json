@@ -1,0 +1,420 @@
+{
+  "note": "Each vehicle is tested once by models that never saw it. Rule and state machine settings are fixed and were chosen earlier on the primary train and validation vehicles.",
+  "folds": 5,
+  "service_recommended": {
+    "across_folds": {
+      "precision": {
+        "mean": 0.9386,
+        "min": 0.8667,
+        "max": 1.0,
+        "by_fold": [
+          1.0,
+          0.8889,
+          0.8667,
+          0.9375,
+          1.0
+        ]
+      },
+      "recall": {
+        "mean": 0.9358,
+        "min": 0.8667,
+        "max": 1.0,
+        "by_fold": [
+          0.875,
+          1.0,
+          0.8667,
+          0.9375,
+          1.0
+        ]
+      },
+      "f1": {
+        "mean": 0.9357,
+        "min": 0.8667,
+        "max": 1.0,
+        "by_fold": [
+          0.9333,
+          0.9412,
+          0.8667,
+          0.9375,
+          1.0
+        ]
+      },
+      "false_alarms_per_100h": {
+        "mean": 0.1098,
+        "min": 0.0,
+        "max": 0.268,
+        "by_fold": [
+          0.0,
+          0.268,
+          0.185,
+          0.096,
+          0.0
+        ]
+      },
+      "median_delay_h": {
+        "mean": 3.83,
+        "min": 1.82,
+        "max": 6.57,
+        "by_fold": [
+          1.82,
+          4.91,
+          3.75,
+          2.1,
+          6.57
+        ]
+      }
+    },
+    "pooled": {
+      "precision": 0.9367,
+      "precision_95ci": [
+        0.86,
+        0.973
+      ],
+      "recall": 0.9367,
+      "f1": 0.9367,
+      "recall_95ci": [
+        0.86,
+        0.973
+      ],
+      "false_alarm_vehicles": 5,
+      "normal_vehicles": 88,
+      "false_alarm_vehicle_rate_95ci": [
+        0.025,
+        0.126
+      ],
+      "false_alarms": 6,
+      "normal_hours": 5420.6,
+      "false_alarms_per_100h": 0.111,
+      "detection_delay": {
+        "detected": 74,
+        "vehicles": 79,
+        "median_delay_h": 3.37,
+        "max_delay_h": 77.18
+      },
+      "by_class": {
+        "self_discharge": {
+          "detected": 16,
+          "vehicles": 19,
+          "median_delay_h": 12.17,
+          "max_delay_h": 49.71
+        },
+        "high_resistance": {
+          "detected": 30,
+          "vehicles": 30,
+          "median_delay_h": 1.08,
+          "max_delay_h": 1.21
+        },
+        "low_capacity": {
+          "detected": 28,
+          "vehicles": 30,
+          "median_delay_h": 6.71,
+          "max_delay_h": 77.18
+        }
+      },
+      "by_severity": {
+        "Mild": {
+          "detected": 31,
+          "vehicles": 36,
+          "median_delay_h": 9.32,
+          "max_delay_h": 77.18
+        },
+        "Moderate": {
+          "detected": 27,
+          "vehicles": 27,
+          "median_delay_h": 1.08,
+          "max_delay_h": 13.62
+        },
+        "Severe": {
+          "detected": 16,
+          "vehicles": 16,
+          "median_delay_h": 3.37,
+          "max_delay_h": 11.96
+        }
+      },
+      "false_alarms_per_100h_95ci": [
+        0.019,
+        0.219
+      ],
+      "median_delay_h_95ci": [
+        1.207,
+        6.196
+      ]
+    },
+    "pooled_primary_test_vehicles_only": {
+      "precision": 1.0,
+      "precision_95ci": [
+        0.796,
+        1.0
+      ],
+      "recall": 0.9375,
+      "f1": 0.9677,
+      "recall_95ci": [
+        0.717,
+        0.989
+      ],
+      "false_alarm_vehicles": 0,
+      "normal_vehicles": 18,
+      "false_alarm_vehicle_rate_95ci": [
+        0.0,
+        0.176
+      ],
+      "false_alarms": 0,
+      "normal_hours": 1124.6,
+      "false_alarms_per_100h": 0.0,
+      "detection_delay": {
+        "detected": 15,
+        "vehicles": 16,
+        "median_delay_h": 2.1,
+        "max_delay_h": 35.64
+      },
+      "by_class": {
+        "self_discharge": {
+          "detected": 3,
+          "vehicles": 4,
+          "median_delay_h": 13.89,
+          "max_delay_h": 20.54
+        },
+        "high_resistance": {
+          "detected": 6,
+          "vehicles": 6,
+          "median_delay_h": 1.08,
+          "max_delay_h": 1.08
+        },
+        "low_capacity": {
+          "detected": 6,
+          "vehicles": 6,
+          "median_delay_h": 6.25,
+          "max_delay_h": 35.64
+        }
+      },
+      "by_severity": {
+        "Mild": {
+          "detected": 6,
+          "vehicles": 7,
+          "median_delay_h": 17.22,
+          "max_delay_h": 35.64
+        },
+        "Moderate": {
+          "detected": 5,
+          "vehicles": 5,
+          "median_delay_h": 1.08,
+          "max_delay_h": 7.38
+        },
+        "Severe": {
+          "detected": 4,
+          "vehicles": 4,
+          "median_delay_h": 2.16,
+          "max_delay_h": 5.11
+        }
+      }
+    }
+  },
+  "monitor_or_higher": {
+    "across_folds": {
+      "precision": {
+        "mean": 0.9115,
+        "min": 0.8,
+        "max": 1.0,
+        "by_fold": [
+          1.0,
+          0.8,
+          0.875,
+          0.8824,
+          1.0
+        ]
+      },
+      "recall": {
+        "mean": 0.9617,
+        "min": 0.9333,
+        "max": 1.0,
+        "by_fold": [
+          0.9375,
+          1.0,
+          0.9333,
+          0.9375,
+          1.0
+        ]
+      },
+      "f1": {
+        "mean": 0.9338,
+        "min": 0.8889,
+        "max": 1.0,
+        "by_fold": [
+          0.9677,
+          0.8889,
+          0.9032,
+          0.9091,
+          1.0
+        ]
+      },
+      "false_alarms_per_100h": {
+        "mean": 0.2772,
+        "min": 0.0,
+        "max": 0.556,
+        "by_fold": [
+          0.0,
+          0.447,
+          0.556,
+          0.383,
+          0.0
+        ]
+      },
+      "median_delay_h": {
+        "mean": 2.54,
+        "min": 1.31,
+        "max": 4.0,
+        "by_fold": [
+          1.31,
+          2.46,
+          3.58,
+          1.35,
+          4.0
+        ]
+      }
+    },
+    "pooled": {
+      "precision": 0.9048,
+      "precision_95ci": [
+        0.823,
+        0.951
+      ],
+      "recall": 0.962,
+      "f1": 0.9325,
+      "recall_95ci": [
+        0.894,
+        0.987
+      ],
+      "false_alarm_vehicles": 8,
+      "normal_vehicles": 88,
+      "false_alarm_vehicle_rate_95ci": [
+        0.047,
+        0.169
+      ],
+      "false_alarms": 15,
+      "normal_hours": 5420.6,
+      "false_alarms_per_100h": 0.277,
+      "detection_delay": {
+        "detected": 76,
+        "vehicles": 79,
+        "median_delay_h": 1.96,
+        "max_delay_h": 87.44
+      },
+      "by_class": {
+        "self_discharge": {
+          "detected": 17,
+          "vehicles": 19,
+          "median_delay_h": 8.59,
+          "max_delay_h": 87.44
+        },
+        "high_resistance": {
+          "detected": 30,
+          "vehicles": 30,
+          "median_delay_h": 0.58,
+          "max_delay_h": 0.71
+        },
+        "low_capacity": {
+          "detected": 29,
+          "vehicles": 30,
+          "median_delay_h": 3.91,
+          "max_delay_h": 18.26
+        }
+      },
+      "by_severity": {
+        "Mild": {
+          "detected": 33,
+          "vehicles": 36,
+          "median_delay_h": 5.0,
+          "max_delay_h": 87.44
+        },
+        "Moderate": {
+          "detected": 27,
+          "vehicles": 27,
+          "median_delay_h": 0.58,
+          "max_delay_h": 6.66
+        },
+        "Severe": {
+          "detected": 16,
+          "vehicles": 16,
+          "median_delay_h": 2.71,
+          "max_delay_h": 8.33
+        }
+      },
+      "false_alarms_per_100h_95ci": [
+        0.096,
+        0.498
+      ],
+      "median_delay_h_95ci": [
+        0.707,
+        3.224
+      ]
+    },
+    "pooled_primary_test_vehicles_only": {
+      "precision": 0.9375,
+      "precision_95ci": [
+        0.717,
+        0.989
+      ],
+      "recall": 0.9375,
+      "f1": 0.9375,
+      "recall_95ci": [
+        0.717,
+        0.989
+      ],
+      "false_alarm_vehicles": 1,
+      "normal_vehicles": 18,
+      "false_alarm_vehicle_rate_95ci": [
+        0.01,
+        0.258
+      ],
+      "false_alarms": 2,
+      "normal_hours": 1124.6,
+      "false_alarms_per_100h": 0.178,
+      "detection_delay": {
+        "detected": 15,
+        "vehicles": 16,
+        "median_delay_h": 1.35,
+        "max_delay_h": 20.04
+      },
+      "by_class": {
+        "self_discharge": {
+          "detected": 3,
+          "vehicles": 4,
+          "median_delay_h": 2.75,
+          "max_delay_h": 20.04
+        },
+        "high_resistance": {
+          "detected": 6,
+          "vehicles": 6,
+          "median_delay_h": 0.58,
+          "max_delay_h": 0.58
+        },
+        "low_capacity": {
+          "detected": 6,
+          "vehicles": 6,
+          "median_delay_h": 4.66,
+          "max_delay_h": 18.26
+        }
+      },
+      "by_severity": {
+        "Mild": {
+          "detected": 6,
+          "vehicles": 7,
+          "median_delay_h": 3.87,
+          "max_delay_h": 20.04
+        },
+        "Moderate": {
+          "detected": 5,
+          "vehicles": 5,
+          "median_delay_h": 0.58,
+          "max_delay_h": 6.66
+        },
+        "Severe": {
+          "detected": 4,
+          "vehicles": 4,
+          "median_delay_h": 1.53,
+          "max_delay_h": 4.33
+        }
+      }
+    }
+  }
+}

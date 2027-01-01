@@ -1,0 +1,29 @@
+{
+  "split_check": {
+    "passed": true,
+    "sessions_compared": 3340,
+    "problems": {
+      "primary": [],
+      "fold_0": [],
+      "fold_1": [],
+      "fold_2": [],
+      "fold_3": [],
+      "fold_4": [],
+      "every_vehicle_tested_once": []
+    }
+  },
+  "leak_probe": {
+    "description": "XGBoost on operating-context features only; 0.5 means no leakage.",
+    "primary_test_roc_auc": 0.5621,
+    "fold_roc_auc": [
+      0.5687,
+      0.5628,
+      0.5547,
+      0.593,
+      0.5454
+    ],
+    "mean_fold_roc_auc": 0.5649,
+    "limit": 0.65,
+    "passed": true
+  }
+}
