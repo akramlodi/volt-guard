@@ -1,0 +1,31 @@
+# Hard limits act on raw samples and need no model. A limit trips after
+# `samples` consecutive breaches and goes straight to "Service recommended".
+# Values are generic LFP figures, not a manufacturer specification.
+hard_limits:
+  cell_overvoltage:  {signal: cell_max,    above: 3.90, samples: 3}
+  cell_undervoltage: {signal: cell_min,    below: 2.50, samples: 3}
+  cell_imbalance:    {signal: cell_spread, above: 0.50, samples: 3}
+  over_temperature:  {signal: max_temp,    above: 60,   samples: 3}
+  temperature_spread: {signal: temp_spread, above: 10,  samples: 3}
+
+# Soft evidence, per window. Thresholds sit near the 95th percentile of normal
+# training vehicles (docs/results/rule_calibration.json).
+evidence:
+  cell_reads_low:     {feature: dev_gap_low,  above: 1.7,  unit: mV}
+  cell_reads_high:    {feature: dev_gap_high, above: 2.0,  unit: mV}
+  cell_resistance:    {feature: res_gap_low,  above: 0.05, unit: mOhm}
+
+# A window is "confirmed" when at least one evidence rule fires AND every gate
+# model is above its threshold. The Isolation Forest is advisory only.
+gate_models: [xgboost, cnn_int8]
+
+state_machine:
+  history_windows: 72          # rolling history, 6 h of operation
+  monitor_windows: 6           # confirmed windows on one cell -> Monitor
+  service_windows: 12          # confirmed windows on one cell -> Service recommended
+  clear_windows: 72            # consecutive unconfirmed windows -> Normal
+
+data_quality:
+  timeout_s: 60                # no valid sample for this long -> Data unavailable
+  recover_samples: 6           # consecutive valid samples needed to recover
+  max_fill_samples: 2          # shorter gaps hold the last value; longer ones reset the window
