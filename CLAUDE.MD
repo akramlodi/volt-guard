@@ -41,7 +41,7 @@ Build only the active scope. The items under "Deferred" are out of scope. Do not
 - Use the ONNX Runtime CPU execution provider.
 
 ## Approved stack
-Python, NumPy, Pandas or Polars, scikit-learn, XGBoost, PyTorch, ONNX, ONNX Runtime, python-can, FastAPI, SQLite, pytest, Hypothesis, psutil. Dashboard: plain HTML with vanilla JavaScript, optionally Chart.js from a CDN.
+Python, NumPy, Pandas or Polars, scikit-learn, XGBoost, PyTorch, ONNX, ONNX Runtime, python-can, FastAPI, SQLite, pytest, Hypothesis, psutil, paho-mqtt (phase 2), Mosquitto in Docker Compose (phase 2). Dashboard: plain HTML with vanilla JavaScript, optionally Chart.js from a CDN.
 
 ## Data and schema
 - Signal definitions live in `configs/schema.yaml`. Treat them as placeholders until confirmed.
