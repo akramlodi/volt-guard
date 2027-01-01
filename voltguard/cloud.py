@@ -11,7 +11,7 @@ SEQUENCE_REPORT = (ROOT / "queries" / "sequence_report.sql").read_text()
 # Table column -> payload field.
 COLUMNS = {"event_id": "event_id", "vehicle_id": "vehicle_id", "sequence": "sequence", "event_time": "timestamp",
            "event_type": "event_type", "state": "state", "score": "anomaly_score", "fault_seen": "fault_seen",
-           "suspected_cell": "suspected_cell", "schema_version": "schema_version"}
+           "suspected_cell": "suspected_cell", "schema_version": "schema_version", "sim_time_s": "sim_time_s"}
 INSERT = (f"INSERT INTO events ({', '.join(COLUMNS)}) VALUES ({', '.join(['%s'] * len(COLUMNS))}) "
           "ON CONFLICT (event_id) DO NOTHING")
 
@@ -29,8 +29,11 @@ def dsn(port=None) -> str:
         connect_timeout=c["connect_timeout"], options=f"-c statement_timeout={c['statement_timeout_s'] * 1000}")
 
 
-def migrate(db) -> list:
-    """Apply new migrations/NNN_*.sql files in order, each in its own transaction."""
+def migrate(db, last=None) -> list:
+    """Apply new migrations/NNN_*.sql files in order, each in its own transaction.
+
+    `last` stops after that file. Only tests of a later migration use it.
+    """
     done = []
     with db.transaction():
         db.execute("SELECT pg_advisory_xact_lock(7355608)")      # one migrator at a time
@@ -38,6 +41,8 @@ def migrate(db) -> list:
                    "(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
         applied = {r[0] for r in db.execute("SELECT name FROM schema_migrations")}
         for f in sorted(MIGRATIONS.glob("[0-9]*.sql")):
+            if last and f.name > last:
+                break
             if f.name not in applied:
                 with db.transaction():
                     db.execute(f.read_text())

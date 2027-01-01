@@ -25,9 +25,8 @@ Table `events`, one row per event. The fields are explained in [mqtt.md](mqtt.md
 | `fault_seen` | boolean | `fault_seen` |
 | `suspected_cell` | integer or null, from 1 | `suspected_cell` |
 | `schema_version` | integer | `schema_version` |
+| `sim_time_s` | double precision or null, from 0 | `sim_time_s`. Replay time. Null only for events stored before migration 002 |
 | `received_at` | timestamptz | none: set by the database when the row is stored |
-
-The payload's `sim_time_s` is not stored.
 
 Indexes: the primary key on `event_id`, and the unique index `events_vehicle_sequence` on `(vehicle_id, sequence)`, which also serves queries for one vehicle in order.
 

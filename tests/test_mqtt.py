@@ -1,6 +1,7 @@
 """MQTT unit tests. None of these needs Docker or a broker."""
 import ast
 import json
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -8,6 +9,7 @@ from types import SimpleNamespace
 
 import psycopg
 import pytest
+import yaml
 from hypothesis import given, strategies as st
 from sqlite_store import SqliteStore
 
@@ -222,7 +224,8 @@ def test_duplicates_are_ignored_even_after_a_restart(tmp_path):
     p = good()
     assert [deliver(SqliteStore(tmp_path / "c.db"), p) for _ in range(3)] == ["stored", "duplicate", "duplicate"]
     (row,) = SqliteStore(tmp_path / "c.db").rows()
-    assert (row["event_id"], row["event_time"], row["score"], row["suspected_cell"]) == (p["event_id"], p["timestamp"], 0.91, 6)
+    assert (row["event_id"], row["event_time"], row["score"], row["suspected_cell"], row["sim_time_s"]) == (
+        p["event_id"], p["timestamp"], 0.91, 6, 10.0)
 
 
 @given(st.lists(st.integers(1, 8), max_size=40))
@@ -312,8 +315,15 @@ def test_migration_defines_the_columns_the_consumer_writes():
     sql = "\n".join(f.read_text() for f in sorted(cloud.MIGRATIONS.glob("*.sql")))
     doc = (Path(voltguard.__file__).parents[1] / "docs" / "cloud-db.md").read_text()
     for c in (*cloud.COLUMNS, "received_at"):
-        assert f"\n    {c} " in sql and f"| `{c}` |" in doc
-    assert set(cloud.COLUMNS.values()) <= set(payload.FIELDS)
+        assert re.search(rf"(^    |ADD COLUMN ){c} ", sql, re.M) and f"| `{c}` |" in doc
+    assert set(cloud.COLUMNS.values()) == set(payload.FIELDS)      # nothing in the payload is dropped
+
+
+def test_container_images_are_pinned_to_version_and_digest():
+    compose = yaml.safe_load((Path(voltguard.__file__).parents[1] / "deploy" / "docker-compose.yml").read_text())
+    for s in compose["services"].values():
+        assert re.fullmatch(r"[\w/-]+:v?\d+\.\d+(\.\d+)?[\w.-]*@sha256:[0-9a-f]{64}", s["image"]), s["image"]
+    assert compose["services"]["mosquitto"]["image"].startswith("eclipse-mosquitto:2.1.4@")
 
 
 # ---- the outage checker itself ------------------------------------------

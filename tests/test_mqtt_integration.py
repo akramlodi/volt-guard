@@ -1,7 +1,8 @@
 """These need Docker. Skipped when it is absent; deselect with `-m "not docker"`."""
+import psycopg
 import pytest
 
-from voltguard import outage, stack
+from voltguard import cloud, outage, payload, stack
 from voltguard.config import load
 
 pytestmark = pytest.mark.docker
@@ -17,6 +18,28 @@ def assert_exactly_once(r, sent):
     bad = {k: v for k, v in r["result"].items() if k not in ("events_sent", "events_stored", "duplicates_ignored")}
     assert not any(bad.values()), r
     assert r["result"]["events_sent"] == r["result"]["events_stored"] == sent and r["passed"], r
+
+
+def test_migration_adds_sim_time_without_touching_old_rows():
+    port = outage._free_port()
+    s = stack.Stack(f"voltguard-migrate-{port}", pg_port=port)
+    try:
+        s.up("postgres")
+        db = psycopg.connect(cloud.dsn(port), autocommit=True)
+        assert cloud.migrate(db, last="001_create_events.sql") == ["001_create_events.sql"]
+        db.execute("INSERT INTO events (event_id, vehicle_id, sequence, event_time, event_type, state, fault_seen, schema_version) "
+                   "VALUES (gen_random_uuid(), 'old', 1, now(), 'state_change', 'Normal', false, 1)")
+        store = cloud.PostgresStore(cloud.dsn(port))             # applies the rest, as the consumer does
+        assert cloud.migrate(db) == []
+        new = payload.build("new", 1, "state_change", state="Normal", sim_time_s=1234.5, anomaly_score=None,
+                            fault_seen=False, suspected_cell=None)
+        assert store.insert(new) and not store.insert(new)
+        rows = {p["vehicle_id"]: p for p in store.events()}
+        assert rows["old"]["sim_time_s"] is None and rows["new"] == new
+        store.close()
+        db.close()
+    finally:
+        s.destroy()
 
 
 def test_outage_stores_every_event_exactly_once_and_in_order():
