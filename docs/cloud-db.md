@@ -77,5 +77,5 @@ FROM events WHERE event_type = 'fault_seen_change' ORDER BY event_time;
 Last run on the local database:
 
 <!-- generated:cloud-sequences -->
-PostgreSQL was running at the last report and held no events.
+PostgreSQL was not running at the last report, so its contents were not checked. Each failure test above checks its own database.
 <!-- end:cloud-sequences -->

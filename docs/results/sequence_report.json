@@ -1,5 +1,3 @@
 {
-  "database_reachable": true,
-  "ok": true,
-  "vehicles": []
+  "database_reachable": false
 }

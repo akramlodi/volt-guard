@@ -89,12 +89,12 @@ CNN: 6625 parameters. Float and INT8 decisions agree on 98.6% of test windows; P
 
 ## INT8 and float32
 
-INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 2.8 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
+INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 2.9 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
 
 | CNN, one window | Size | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- | --- |
-| float32 | 27.0 KiB | 13.1 | 14.2 | 19.7 |
-| INT8 | 16.3 KiB | 10.3 | 11.0 | 16.4 |
+| float32 | 27.0 KiB | 13.0 | 13.5 | 15.3 |
+| INT8 | 16.3 KiB | 10.1 | 10.6 | 11.0 |
 
 Indicative only: one laptop, with calls to the two models alternated.
 
@@ -109,13 +109,37 @@ Result: **passed**.
 | Step | Outcome |
 | --- | --- |
 | Broker up | 33 events stored |
-| Broker stopped for 8.0 s, publisher killed and restarted | 300 events queued, 0 delivered, 6 attempts on the oldest |
-| Broker started again | all stored 5.49 s after the broker was ready |
+| Broker stopped for 8.9 s, publisher killed and restarted | 300 events queued, 0 delivered, 6 attempts on the oldest |
+| Broker started again | all stored 4.65 s after the broker was ready |
 | Consumer killed | 30 events held by the broker, then stored |
 | PostgreSQL stopped | 30 events held by the broker, then stored |
 | Acknowledgements lost | 20 messages sent twice |
 
-Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:39:08+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 22.82MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:55:47+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 22.88MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+
+## Prometheus: recorded during the outage test
+
+Result: **Prometheus matches**.
+
+| Metric | Prometheus | Expected | Expected figure from |
+| --- | --- | --- | --- |
+| `voltguard_outbox_depth`, peak | 300 | 300 | outbox: events queued when the broker was down |
+| `voltguard_outbox_depth`, after recovery | 0 | 0 | outbox: empty |
+| `voltguard_publish_latency_seconds_count` | 413 | 413 | outbox: events sent, plus those sent twice |
+| `voltguard_publish_retries_total` | 26 | 26 | outbox: attempts after the first |
+| `voltguard_publish_failures_total` | 6 | 6 | publisher log |
+| `voltguard_events_stored_total` | 393 | 393 | PostgreSQL: rows |
+| `voltguard_duplicates_ignored_total` | 20 | 20 | consumer log |
+
+Outbox depth at each scrape while the broker was down: 33, 70, 108, 145, 183, 220, 258, 295, 300. The publisher was killed and restarted halfway. By the end, the last successful publish was 12.3 s ago.
+
+Publish latency was about 0.6 ms at p50 and 1.3 ms at p95.
+
+The diagnostics service replayed 5 vehicles at 1200 times real time throughout, with a database of its own. It scored 465 windows, at about 7.48 ms at p50 and 22.82 ms at p95, and missed 275 deadlines of 8.33 ms.
+
+Resident memory: edge 244 MB, publisher 78 MB, consumer 89 MB. Prometheus 3.17.0 was using 35.25MiB (container limit 512MiB, Docker VM 1959 MiB).
+
+Measured 2027-01-01T06:55:47+00:00. Latencies are estimated from histogram buckets and are indicative only.
 
 ## MQTT and PostgreSQL: broker-kill test
 
@@ -127,11 +151,11 @@ Result: **passed**.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 803 | 803 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:40:14+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 30.84MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:56:35+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 28.28MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
 
 ## Sequence check of the local PostgreSQL database
 
-PostgreSQL was running at the last report and held no events.
+PostgreSQL was not running at the last report, so its contents were not checked. Each failure test above checks its own database.
 
 ## Dataset
 
@@ -158,10 +182,17 @@ macOS-27.3-arm64-arm-64bit, Python 3.12.14. Indicative only: one laptop, no ther
 
 | Stage, one window | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- |
-| features | 66.2 | 73.8 | 81.2 |
-| cnn channels | 45.3 | 55.3 | 82.1 |
-| xgboost | 20.5 | 25.1 | 40.8 |
-| isolation forest | 3487.1 | 4052.6 | 4314.9 |
-| can snapshot encode decode | 24.8 | 32.3 | 34.7 |
+| features | 66.5 | 71.9 | 74.1 |
+| cnn channels | 43.2 | 49.5 | 53.1 |
+| xgboost | 20.9 | 23.1 | 25.5 |
+| isolation forest | 3567.3 | 3975.8 | 4054.3 |
+| can snapshot encode decode | 22.9 | 27.0 | 30.9 |
+| all three models | 3462.1 | 3789.8 | 3869.8 |
 
-Full replay over the virtual CAN bus with all three models: 4,829 samples/s, 48,290 times real time. Resident memory 230 MB.
+All three models on one window, 300 windows, in the buckets of the `voltguard_inference_latency_seconds` metric:
+
+| Seconds, at most | 0.0005 | 0.001 | 0.002 | 0.003 | 0.004 | 0.005 | 0.0075 | 0.01 | 0.015 | 0.025 | 0.05 | 0.1 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Windows | 0 | 0 | 0 | 0 | 299 | 299 | 299 | 299 | 299 | 300 | 300 | 300 |
+
+Full replay over the virtual CAN bus with all three models: 5,166 samples/s, 51,657 times real time. Resident memory 236 MB.

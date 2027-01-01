@@ -31,9 +31,10 @@ Each command runs in its own terminal, alongside `serve`:
 .venv/bin/python -m voltguard postgres up # PostgreSQL on 127.0.0.1:5432, development password
 .venv/bin/python -m voltguard consume     # cloud consumer, writes to PostgreSQL
 .venv/bin/python -m voltguard publish     # edge publisher, sends the outbox
+.venv/bin/python -m voltguard prometheus up   # optional: metrics UI at http://127.0.0.1:9090
 ```
 
-State changes and fault-seen flags are queued on disk, survive broker and database outages, and are stored once each. `python -m voltguard outage` and `python -m voltguard broker-kill` test this and record the results. See [docs/mqtt.md](docs/mqtt.md) for Docker setup, the payload and the delivery guarantees, and [docs/cloud-db.md](docs/cloud-db.md) for the database.
+State changes and fault-seen flags are queued on disk, survive broker and database outages, and are stored once each. `python -m voltguard outage` and `python -m voltguard broker-kill` test this and record the results. See [docs/mqtt.md](docs/mqtt.md) for Docker setup, the payload and the delivery guarantees, and [docs/cloud-db.md](docs/cloud-db.md) for the database. `serve`, `publish` and `consume` each expose Prometheus metrics, listed with example queries in [docs/metrics.md](docs/metrics.md). To stop the containers and keep their data, use `down` instead of `up`.
 
 ## Results
 
@@ -75,12 +76,12 @@ Full results, including the original single split, each model alone and the benc
 ### INT8 model
 
 <!-- generated:readme-int8 -->
-INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 2.8 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
+INT8 quantization reduced the model file by 39.6%. On this machine it was also slightly faster (rounds won out of 8 test rounds: 8 at p50, 8 at p95, 8 at p99), but by only 2.9 us at p50. One window arrives every 5 minutes per vehicle, so the difference has no practical effect here.
 
 | CNN, one window | Size | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- | --- |
-| float32 | 27.0 KiB | 13.1 | 14.2 | 19.7 |
-| INT8 | 16.3 KiB | 10.3 | 11.0 | 16.4 |
+| float32 | 27.0 KiB | 13.0 | 13.5 | 15.3 |
+| INT8 | 16.3 KiB | 10.1 | 10.6 | 11.0 |
 
 Indicative only: one laptop, with calls to the two models alternated.
 <!-- end:readme-int8 -->
@@ -101,11 +102,11 @@ dataset -> CAN replay -> snapshot checks -> hard limits ------------------+
 
 | Path | Contents |
 |---|---|
-| `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server, MQTT |
-| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `cloud`, `stack`, `outage`, `evaluate`, `crossval`, `benchmark`, `report` |
-| `deploy/` | Docker Compose file and Mosquitto config |
+| `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server, MQTT, PostgreSQL, metrics |
+| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `cloud`, `metrics`, `prometheus`, `stack`, `outage`, `evaluate`, `crossval`, `benchmark`, `report` |
+| `deploy/` | Docker Compose file, Mosquitto and Prometheus config |
 | `migrations/`, `queries/` | PostgreSQL schema and report query |
-| `docs/` | [MQTT](docs/mqtt.md), [cloud database](docs/cloud-db.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
+| `docs/` | [MQTT](docs/mqtt.md), [cloud database](docs/cloud-db.md), [metrics](docs/metrics.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
 
 ## Data licence
 

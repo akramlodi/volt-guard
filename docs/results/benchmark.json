@@ -8,44 +8,64 @@
   },
   "single_window_latency": {
     "features": {
-      "p50_us": 66.2,
-      "p95_us": 73.8,
-      "p99_us": 81.2
+      "p50_us": 66.5,
+      "p95_us": 71.9,
+      "p99_us": 74.1
     },
     "cnn_channels": {
-      "p50_us": 45.3,
-      "p95_us": 55.3,
-      "p99_us": 82.1
+      "p50_us": 43.2,
+      "p95_us": 49.5,
+      "p99_us": 53.1
     },
     "xgboost": {
-      "p50_us": 20.5,
-      "p95_us": 25.1,
-      "p99_us": 40.8
+      "p50_us": 20.9,
+      "p95_us": 23.1,
+      "p99_us": 25.5
     },
     "isolation_forest": {
-      "p50_us": 3487.1,
-      "p95_us": 4052.6,
-      "p99_us": 4314.9
+      "p50_us": 3567.3,
+      "p95_us": 3975.8,
+      "p99_us": 4054.3
     },
     "can_snapshot_encode_decode": {
-      "p50_us": 24.8,
-      "p95_us": 32.3,
-      "p99_us": 34.7
+      "p50_us": 22.9,
+      "p95_us": 27.0,
+      "p99_us": 30.9
+    }
+  },
+  "all_models_one_window": {
+    "windows": 300,
+    "p50_us": 3462.1,
+    "p95_us": 3789.8,
+    "p99_us": 3869.8,
+    "windows_at_or_below_s": {
+      "0.0005": 0,
+      "0.001": 0,
+      "0.002": 0,
+      "0.003": 0,
+      "0.004": 299,
+      "0.005": 299,
+      "0.0075": 299,
+      "0.01": 299,
+      "0.015": 299,
+      "0.025": 300,
+      "0.05": 300,
+      "0.1": 300
     }
   },
   "cnn_int8_vs_fp32": {
     "rounds": 8,
     "windows_per_round": 1000,
     "fp32": {
-      "p50_us": 13.1,
-      "p95_us": 14.2,
-      "p99_us": 19.7,
+      "p50_us": 13.0,
+      "p95_us": 13.5,
+      "p99_us": 15.3,
       "bytes": 27685
     },
     "int8": {
-      "p50_us": 10.3,
-      "p95_us": 11.0,
-      "p99_us": 16.4,
+      "p50_us": 10.1,
+      "p95_us": 10.6,
+      "p99_us": 11.0,
       "bytes": 16718
     },
     "rounds_int8_faster": {
@@ -56,10 +76,10 @@
   },
   "end_to_end_replay": {
     "samples": 10270,
-    "wall_s": 2.13,
-    "samples_per_s": 4829,
-    "times_real_time": 48290,
-    "cpu_s": 2.11
+    "wall_s": 1.99,
+    "samples_per_s": 5166,
+    "times_real_time": 51657,
+    "cpu_s": 1.99
   },
-  "resident_memory_mb": 230
+  "resident_memory_mb": 236
 }

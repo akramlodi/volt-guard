@@ -1,10 +1,10 @@
 {
   "note": "Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM.",
-  "measured_at": "2027-01-01T06:39:08+00:00",
+  "measured_at": "2027-01-01T06:55:47+00:00",
   "broker": "mosquitto version 2.1.4",
   "postgres": "17.12",
   "postgres_memory": {
-    "in_use": "22.82MiB",
+    "in_use": "22.88MiB",
     "container_limit": "512MiB",
     "docker_vm_total_mib": 1959
   },
@@ -13,14 +13,14 @@
       "stored_by_consumer": 33
     },
     "outage": {
-      "seconds": 8.0,
+      "seconds": 8.9,
       "queued": 300,
       "attempts_on_oldest_message": 6,
       "publisher_killed_and_restarted": true,
       "delivered_during_outage": 0
     },
     "recovery": {
-      "seconds_from_broker_ready_to_all_stored": 5.49
+      "seconds_from_broker_ready_to_all_stored": 4.65
     },
     "consumer_killed": {
       "events_held_by_broker": 30
@@ -72,5 +72,80 @@
       "out_of_order": 0
     }
   ],
-  "passed": true
+  "passed": true,
+  "metrics": {
+    "prometheus": "3.17.0",
+    "prometheus_memory": {
+      "in_use": "35.25MiB",
+      "container_limit": "512MiB",
+      "docker_vm_total_mib": 1959
+    },
+    "scrape_interval": "1s",
+    "outbox_depth": {
+      "during_outage": [
+        33,
+        70,
+        108,
+        145,
+        183,
+        220,
+        258,
+        295,
+        300
+      ],
+      "peak": 300,
+      "queued_in_outbox": 300,
+      "after_recovery": 0
+    },
+    "seconds_since_last_publish_during_outage": 12.3,
+    "counters": [
+      {
+        "metric": "voltguard_publish_latency_seconds_count",
+        "recorded": 413,
+        "expected": 413,
+        "expected_from": "outbox: events sent, plus those sent twice"
+      },
+      {
+        "metric": "voltguard_publish_retries_total",
+        "recorded": 26,
+        "expected": 26,
+        "expected_from": "outbox: attempts after the first"
+      },
+      {
+        "metric": "voltguard_publish_failures_total",
+        "recorded": 6,
+        "expected": 6,
+        "expected_from": "publisher log"
+      },
+      {
+        "metric": "voltguard_events_stored_total",
+        "recorded": 393,
+        "expected": 393,
+        "expected_from": "PostgreSQL: rows"
+      },
+      {
+        "metric": "voltguard_duplicates_ignored_total",
+        "recorded": 20,
+        "expected": 20,
+        "expected_from": "consumer log"
+      }
+    ],
+    "publish_latency_p50_ms": 0.6,
+    "publish_latency_p95_ms": 1.3,
+    "resident_memory_mb": {
+      "edge": 244,
+      "publisher": 78,
+      "consumer": 89
+    },
+    "edge": {
+      "vehicles": 5,
+      "replay_speedup": 1200,
+      "deadline_ms": 8.33,
+      "windows_scored": 465,
+      "inference_p50_ms": 7.48,
+      "inference_p95_ms": 22.82,
+      "missed_deadlines": 275
+    },
+    "matches": true
+  }
 }

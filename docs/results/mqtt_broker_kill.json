@@ -1,10 +1,10 @@
 {
   "note": "Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM.",
-  "measured_at": "2027-01-01T06:40:14+00:00",
+  "measured_at": "2027-01-01T06:56:35+00:00",
   "broker": "mosquitto version 2.1.4",
   "postgres": "17.12",
   "postgres_memory": {
-    "in_use": "30.84MiB",
+    "in_use": "28.28MiB",
     "container_limit": "512MiB",
     "docker_vm_total_mib": 1959
   },

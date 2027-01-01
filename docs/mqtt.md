@@ -78,7 +78,7 @@ Example:
 
 Mosquitto's SQLite persistence plugin writes to the `mosquitto-data` volume with `sync full` and `flush_period 0`. The plugin's documentation calls the period a positive number. Version 2.1.4 accepts 0, which means "commit on the next loop step". The image is pinned to that version for this reason.
 
-That setting alone is not enough. Mosquitto sends PUBACK and commits the message a moment later, and our kill test lost an acknowledged event in that gap. The broker commits before it reads its next packet, so after each PUBACK the publisher sends one harmless request (an UNSUBSCRIBE for a topic it never subscribed to) and waits for the answer. Only then is the row marked sent. This relies on how Mosquitto 2.1.4 works, not on the MQTT standard. 
+That setting alone is not enough. Mosquitto sends PUBACK and commits the message a moment later, and our kill test lost an acknowledged event in that gap. The broker commits before it reads its next packet, so after each PUBACK the publisher sends one harmless request (an UNSUBSCRIBE for a topic it never subscribed to) and waits for the answer. Only then is the row marked sent. This relies on how Mosquitto 2.1.4 works, not on the MQTT standard.
 
 **Before any Mosquitto upgrade:** the image is pinned to an exact version and digest in `deploy/docker-compose.yml`. Change both together, then rerun `python -m voltguard broker-kill` several times. One passing run is not proof, because the gap is short. Do not upgrade if any acknowledged event is lost.
 
@@ -114,13 +114,13 @@ Result: **passed**.
 | Step | Outcome |
 | --- | --- |
 | Broker up | 33 events stored |
-| Broker stopped for 8.0 s, publisher killed and restarted | 300 events queued, 0 delivered, 6 attempts on the oldest |
-| Broker started again | all stored 5.49 s after the broker was ready |
+| Broker stopped for 8.9 s, publisher killed and restarted | 300 events queued, 0 delivered, 6 attempts on the oldest |
+| Broker started again | all stored 4.65 s after the broker was ready |
 | Consumer killed | 30 events held by the broker, then stored |
 | PostgreSQL stopped | 30 events held by the broker, then stored |
 | Acknowledgements lost | 20 messages sent twice |
 
-Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:39:08+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 22.82MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:55:47+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 22.88MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
 <!-- end:mqtt-outage -->
 
 ### Broker kill: `python -m voltguard broker-kill`
@@ -134,5 +134,5 @@ Result: **passed**.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 803 | 803 | 0 | 0 | 0 | 0 | 0 | 0 |
 
-Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:40:14+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 30.84MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:56:35+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 28.28MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
 <!-- end:mqtt-kill -->
