@@ -22,6 +22,18 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requi
 
 Events and fault-seen flags are kept in `artifacts/voltguard.db` between restarts. Nothing in the program clears a flag. To start again with no history, stop the server and delete that file, or use another one with `serve --db PATH`.
 
+### Publish events over MQTT (optional, needs Docker)
+
+Each command runs in its own terminal, alongside `serve`:
+
+```sh
+.venv/bin/python -m voltguard broker up   # Mosquitto on 127.0.0.1:1883, no authentication
+.venv/bin/python -m voltguard consume     # test consumer, writes artifacts/cloud.db
+.venv/bin/python -m voltguard publish     # edge publisher, sends the outbox
+```
+
+State changes and fault-seen flags are queued on disk and survive broker outages. `python -m voltguard outage` proves it and records the result. See [docs/mqtt.md](docs/mqtt.md) for Docker setup, the payload and the delivery guarantees.
+
 ## Results
 
 <!-- generated:readme-results -->
@@ -88,9 +100,10 @@ dataset -> CAN replay -> snapshot checks -> hard limits ------------------+
 
 | Path | Contents |
 |---|---|
-| `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server |
-| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `evaluate`, `crossval`, `benchmark`, `report` |
-| `docs/` | [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
+| `configs/` | Dataset subset, message schema, windows, models, rules, evaluation, server, MQTT |
+| `voltguard/` | `dataset`, `can_codec`, `replay`, `features`, `models`, `rules`, `engine`, `store`, `service`, `api`, `payload`, `outbox`, `publisher`, `consumer`, `broker`, `outage`, `evaluate`, `crossval`, `benchmark`, `report` |
+| `deploy/` | Docker Compose file and Mosquitto config |
+| `docs/` | [MQTT](docs/mqtt.md), [CAN schema](docs/can_schema.md), [limitations](docs/limitations.md), [roadmap](docs/roadmap.md), results |
 
 ## Data licence
 

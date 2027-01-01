@@ -31,4 +31,5 @@
 - The CAN bus is python-can's in-process virtual bus. It has no arbitration, bus load or electrical errors.
 - Simulated time travels in message timestamps, which a real bus would not carry.
 - Benchmark figures are indicative only. They come from one laptop with no thermal control.
+- The MQTT broker has no authentication or TLS and is bound to localhost. Delivery limits are listed in [mqtt.md](mqtt.md).
 - The API has no authentication and listens on localhost only.
