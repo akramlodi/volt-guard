@@ -8,8 +8,10 @@ COMMANDS = {
     "calibrate": "report rule statistics on the training split",
     "evaluate": "run the full engine over validation and test vehicles",
     "benchmark": "measure latency and throughput",
-    "report": "write docs/results/summary.md and the README results block",
-    "all": "prepare, train, calibrate, evaluate, benchmark, report",
+    "crossval": "cross-validate the full system over vehicle IDs",
+    "checks": "rerun the vehicle-ID split check and the leakage probe",
+    "report": "regenerate every result and the generated parts of the docs (all steps above)",
+    "render": "only rewrite the docs from the existing result files",
     "serve": "replay test vehicles and serve the dashboard",
 }
 
@@ -27,13 +29,19 @@ def run(cmd: str, args) -> None:
     elif cmd == "benchmark":
         from .benchmark import benchmark
         print(json.dumps(benchmark(), indent=2))
+    elif cmd == "crossval":
+        from .crossval import cross_validate
+        cross_validate()
+    elif cmd == "checks":
+        from .crossval import checks
+        print(json.dumps(checks(), indent=2))
+    elif cmd == "render":
+        from .report import render
+        render()
     elif cmd == "report":
-        from .report import report
-        report()
-    elif cmd == "all":
         import subprocess
         import sys
-        for c in ("prepare", "train", "calibrate", "evaluate", "benchmark", "report"):
+        for c in ("prepare", "checks", "train", "calibrate", "evaluate", "crossval", "benchmark", "render"):
             print(f"== {c}", flush=True)     # fresh process each, so benchmark memory is clean
             subprocess.run([sys.executable, "-m", "voltguard", c], check=True)
     elif cmd == "serve":

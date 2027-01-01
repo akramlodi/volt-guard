@@ -9,14 +9,20 @@
 - The data is CC BY-NC-SA 4.0, for non-commercial research only, and must not be redistributed. It is gitignored.
 
 ## Evaluation
-- The test split is small: 34 vehicles, of which only 4 have self-discharge. Confidence intervals are wide.
-- Rule and state machine settings were chosen on the validation split, so validation figures are optimistic. The test split was not used for tuning.
-- Detection delay is measured from the start of a faulty vehicle's recording, not from fault onset, which the dataset does not give.
-- Vehicle-level false alarm rates assume the mix of driving and charging in this dataset.
+<!-- generated:limitations-evaluation -->
+- The sample is small. Over all 79 faulty vehicles, the 95% interval for recall is 86.0% to 97.3%. On the primary test split alone, with 16 faulty vehicles, it is 71.7% to 98.9%.
+- The primary test split shows 0 Service recommended false alarms, but cross-validation shows 6 in 5,420.6 h: 0.11 per 100 h, 95% interval 0.02 to 0.22. Use the cross-validated figure.
+- Results vary between folds: recall from 86.7% to 100.0%, median delay from 1.82 h to 6.57 h.
+- Detection delay is measured from the start of a faulty vehicle's recording, not from fault onset, which the dataset does not give. The worst cross-validated delay is 77.18 h.
+- The fault-seen flag is permanent, so a false alarm also leaves it set. In cross-validation 8 of 88 normal vehicles would end up flagged.
+<!-- end:limitations-evaluation -->
+- Rule and state machine settings were chosen once, on the primary train and validation vehicles, and are not re-chosen per fold. Cross-validation tests the models on unseen vehicles but not the choice of rules, so it may be slightly optimistic.
+- Fold results are not independent, because their training sets overlap.
+- False alarm rates assume the mix of driving and charging in this dataset.
 
 ## Detection
 - Single windows rarely reveal self-discharge or low capacity. Detection depends on accumulating evidence, which can take many operating hours. Mild self-discharge can be missed.
-- An alert clears after 6 operating hours without a confirmed window, even if the fault is still there. This happens often with intermittent evidence, so the event history matters more than the current state. The results table shows how often.
+- An alert clears after 6 operating hours without a confirmed window, even if the fault is still there. This happens often with intermittent evidence, so the live state can read Normal on a faulty vehicle. The permanent fault-seen flag records that an alert happened. It does not say whether the fault is still present.
 - The state machine keeps one history per vehicle and names one suspect cell. Two weak cells at once are not handled specially.
 - Evidence rules look for a single cell that stands out from the pack median. A fault that affects all cells equally would be missed.
 - Hard limits are generic LFP values, not a manufacturer's. The overvoltage limit is above the usual 3.65 V charge cutoff because some normal vehicles in the dataset exceed it.

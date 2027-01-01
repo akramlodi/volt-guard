@@ -8,10 +8,11 @@
 | M4 | Rule engine, state machine, SQLite store, system evaluation | done |
 | M5 | FastAPI backend and dashboard | done |
 | M6 | Benchmark and final documentation | done |
+| H1 | Hardening: fault-seen flag, INT8 wording, cross-validation, rerun checks | done |
 
 Deferred items are listed in CLAUDE.md and are not started.
 
 ## Possible next steps within the MVP
-- Repeat the evaluation over several vehicle splits to narrow the confidence intervals.
+- Choose rule settings inside each fold, so cross-validation covers them too.
 - Add the NCM half of the dataset as a second chemistry.
 - Confirm the placeholder signal schema.
