@@ -21,7 +21,7 @@ def assert_exactly_once(r, sent):
 
 
 def test_migration_adds_sim_time_without_touching_old_rows():
-    port = outage._free_port()
+    [port] = outage._free_ports(1)
     s = stack.Stack(f"voltguard-migrate-{port}", pg_port=port)
     try:
         s.up("postgres")
@@ -49,6 +49,19 @@ def test_outage_stores_every_event_exactly_once_and_in_order():
     assert r["steps"]["outage"]["queued"] == c["events_during_outage"]
     assert r["steps"]["outage"]["delivered_during_outage"] == 0
     assert r["result"]["duplicates_ignored"] == r["steps"]["lost_acknowledgement"]["messages_sent_twice"] == 20
+
+    m = r["metrics"]                         # what Prometheus recorded meanwhile
+    depth = m["outbox_depth"]
+    assert depth["during_outage"] == sorted(depth["during_outage"]) and len(set(depth["during_outage"])) >= 4, depth
+    assert depth["peak"] == depth["during_outage"][-1] == depth["queued_in_outbox"] == c["events_during_outage"]
+    assert depth["after_recovery"] == 0
+    assert all(x["recorded"] == x["expected"] for x in m["counters"]), m["counters"]
+    got = {x["metric"]: x["recorded"] for x in m["counters"]}
+    assert got["voltguard_events_stored_total"] == r["result"]["events_stored"]
+    assert got["voltguard_duplicates_ignored_total"] == 20
+    assert got["voltguard_publish_failures_total"] >= 2 and got["voltguard_publish_retries_total"] >= 20
+    assert m["seconds_since_last_publish_during_outage"] >= c["outage_s"] - 1
+    assert m["matches"]
 
 
 def test_broker_kill_loses_no_acknowledged_event():

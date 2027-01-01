@@ -2,7 +2,8 @@
 
 They use the real edge store, publisher and consumer with real Mosquitto and PostgreSQL
 containers, in a Compose project of their own with its own volumes and ports. The
-events are synthetic state sequences, so no trained model is needed.
+events are synthetic state sequences, so no trained model is needed. The outage test also
+runs Prometheus and compares what it recorded with the databases and logs.
 """
 import json
 import random
@@ -12,24 +13,31 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from datetime import datetime, timezone
 from itertools import cycle
 from pathlib import Path
 
 from . import cloud
-from .config import ROOT, load
+from .config import ROOT, load, path
 from .dataset import write_result
 from .outbox import Outbox
+from .prometheus import Prometheus, config_for
 from .publisher import MqttTransport, Publisher
 from .rules import MONITOR, NORMAL, SERVICE
 from .stack import Stack, available
 from .store import EventStore
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
+def _free_ports(n) -> list:
+    """n different free ports."""
+    sockets = [socket.socket() for _ in range(n)]
+    for s in sockets:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    ports = [s.getsockname()[1] for s in sockets]
+    for s in sockets:
+        s.close()
+    return ports
 
 
 def _wait(what, condition, timeout=60):
@@ -105,14 +113,22 @@ class _Scenario:
     """Containers, databases and processes for one test, removed afterwards."""
 
     def __init__(self, name, vehicles):
-        self.mqtt_port, pg_port = _free_port(), _free_port()
-        self.stack = Stack(f"voltguard-{name}-{self.mqtt_port}", self.mqtt_port, pg_port)
-        self.conninfo, self.tmp = cloud.dsn(pg_port), tempfile.TemporaryDirectory()
+        self.mqtt_port, pg_port, prom_port, pub, con, self.edge_port = _free_ports(6)
+        folder = path("artifacts_dir")       # inside the home folder, which the Docker VM can mount
+        folder.mkdir(parents=True, exist_ok=True)
+        self.conninfo, self.tmp = cloud.dsn(pg_port), tempfile.TemporaryDirectory(prefix="test-", dir=folder)
+        config = Path(self.tmp.name) / "prometheus.yml"
+        config.write_text(config_for({"edge": self.edge_port, "publisher": pub, "consumer": con},
+                                     load("metrics")["outage_test"]["scrape_interval"]))
+        self.stack = Stack(f"voltguard-{name}-{self.mqtt_port}", self.mqtt_port, pg_port, prom_port, config)
+        self.prom = Prometheus(prom_port)
         edge = Path(self.tmp.name) / "edge.db"
         self.store, self.outbox = EventStore(edge), Outbox(edge)
         self.emit = _emitter(self.store, vehicles)
-        self.pub = _Process(self.tmp.name, "publish", "publish", "--db", str(edge), "--port", str(self.mqtt_port))
-        self.con = _Process(self.tmp.name, "consume", "consume", "--db", self.conninfo, "--port", str(self.mqtt_port))
+        self.pub = _Process(self.tmp.name, "publish", "publish", "--db", str(edge), "--port", str(self.mqtt_port), "--metrics-port", str(pub))
+        self.con = _Process(self.tmp.name, "consume", "consume", "--db", self.conninfo, "--port", str(self.mqtt_port), "--metrics-port", str(con))
+        # The real diagnostics service, with a database of its own so that the event counts stay known.
+        self.serve = _Process(self.tmp.name, "serve", "serve", "--db", str(Path(self.tmp.name) / "serve.db"), "--port", str(self.edge_port))
         self.cloud = None
 
     def __enter__(self):
@@ -121,14 +137,15 @@ class _Scenario:
     def __exit__(self, *exc):
         self.pub.end()
         self.con.end()
+        self.serve.end()
         for db in (self.store, self.outbox, self.cloud):
             if db:
                 db.close()
         self.stack.destroy()                 # only this test's own project
         self.tmp.cleanup()
 
-    def start(self):
-        self.stack.up("mosquitto", "postgres")
+    def start(self, *extra):
+        self.stack.up("mosquitto", "postgres", *extra)
         self.cloud = cloud.PostgresStore(self.conninfo)
 
     def sent_all(self):
@@ -148,15 +165,63 @@ class _Scenario:
                         "Timings are indicative only: the containers run in a local Linux VM.",
                 "measured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "broker": self.stack.broker_version(), "postgres": self.cloud.db.execute("SHOW server_version").fetchone()[0],
-                "postgres_memory": self.stack.postgres_usage(), "steps": steps, "result": r,
+                "postgres_memory": self.stack.memory("postgres"), "steps": steps, "result": r,
                 "sequence_report": seq, "passed": passed(r)}
+
+
+DEPTH = 'voltguard_outbox_depth{job="publisher"}'
+
+
+class _Recorded:
+    """Compares Prometheus with the outbox, the cloud database and the logs."""
+
+    def __init__(self, s):
+        self.s, self.resent = s, 0
+        self.metrics = {                     # metric: (job, where the expected figure comes from, how to read it)
+            "voltguard_publish_latency_seconds_count": ("publisher", "outbox: events sent, plus those sent twice",
+                                                        lambda: s.outbox.counts()["sent"] + self.resent),
+            "voltguard_publish_retries_total": ("publisher", "outbox: attempts after the first", lambda: s.outbox.db.execute(
+                "SELECT COALESCE(SUM(attempts - 1), 0) FROM outbox WHERE attempts > 0").fetchone()[0]),
+            "voltguard_publish_failures_total": ("publisher", "publisher log", lambda: s.pub.count("send failed")),
+            "voltguard_events_stored_total": ("consumer", "PostgreSQL: rows", lambda: s.cloud.count()),
+            "voltguard_duplicates_ignored_total": ("consumer", "consumer log", lambda: s.con.count("duplicate "))}
+
+    def compare(self) -> list:
+        return [{"metric": m, "recorded": int(self.s.prom.total(f'{m}{{job="{job}"}}')), "expected": read(), "expected_from": source}
+                for m, (job, source, read) in self.metrics.items()]
+
+    def caught_up(self) -> bool:
+        return all(c["recorded"] == c["expected"] for c in self.compare())
+
+    def settle(self, what):
+        """A process's last counts are lost if it is killed before they are scraped."""
+        _wait(f"Prometheus to record {what}", self.caught_up, timeout=20)
+
+    def depth(self, n) -> bool:
+        return self.s.prom.value(DEPTH) == n == self.s.outbox.depth()
+
+
+def _edge_snapshot(s) -> dict:
+    """What Prometheus recorded about the diagnostics service."""
+    q, h = s.prom.value, "voltguard_inference_latency_seconds"
+    with urllib.request.urlopen(f"http://127.0.0.1:{s.edge_port}/api/vehicles", timeout=5) as r:
+        vehicles = json.load(r)
+    return {"vehicles": len(vehicles), "replay_speedup": load("server")["speedup"],
+            "deadline_ms": round(1000 * load("dataset")["sample_period_s"] / load("server")["speedup"], 2),
+            "windows_scored": int(q(f'{h}_count{{job="edge"}}')),
+            **{f"inference_p{p}_ms": round(1000 * q(f'histogram_quantile(0.{p}, {h}_bucket{{job="edge"}})'), 2) for p in (50, 95)},
+            "missed_deadlines": int(q('voltguard_missed_deadlines_total{job="edge"}'))}
 
 
 def run_outage() -> dict:
     """Stop each part in turn while events keep coming."""
     cfg, steps = load("mqtt")["outage_test"], {}
+    with_edge = (path("artifacts_dir") / "thresholds.json").exists()      # the service needs trained models and data
     with _Scenario("outage", cfg["vehicles"]) as s:
-        s.start()
+        s.start("prometheus")
+        rec = _Recorded(s)
+        if with_edge:
+            s.serve.start()
         s.con.start()
         _wait("the consumer to subscribe", lambda: s.con.says("subscribed"))
         s.pub.start()
@@ -165,17 +230,23 @@ def run_outage() -> dict:
         _wait("online events", s.arrived)
         steps["online"] = {"stored_by_consumer": s.cloud.count()}
 
+        rec.settle("the online events")
+        _wait("Prometheus to record an empty outbox", lambda: rec.depth(0))
+
         s.stack.stop("mosquitto")
-        down, n = time.monotonic(), cfg["events_during_outage"]
+        down, down_at, n = time.monotonic(), s.prom.now(), cfg["events_during_outage"]
         for i in range(n):
             s.emit()
             if i == n // 2:                  # the edge process also dies, hard, mid-outage
                 _wait("a failed attempt", lambda: s.pub.says("send failed"))
+                rec.settle("the failures so far")
                 s.pub.end(signal.SIGKILL)
                 s.pub.start()
             time.sleep(max(0.0, down + cfg["outage_s"] * (i + 1) / n - time.monotonic()))
         _wait("the restarted publisher to fail", lambda: s.pub.says("send failed"))
-        c = s.outbox.counts()
+        _wait("Prometheus to record the full outbox", lambda: rec.depth(n))
+        since, c = s.prom.value('voltguard_seconds_since_last_publish{job="publisher"}'), s.outbox.counts()
+        rising = [int(v) for t, v in s.prom.samples(DEPTH) if t >= down_at]
         steps["outage"] = {"seconds": round(time.monotonic() - down, 1), "queued": c["pending"],
                            "attempts_on_oldest_message": c["max_attempts"], "publisher_killed_and_restarted": True,
                            "delivered_during_outage": s.cloud.count() - steps["online"]["stored_by_consumer"]}
@@ -183,6 +254,9 @@ def run_outage() -> dict:
         up = time.monotonic()
         _wait("the backlog to drain", lambda: s.sent_all() and s.arrived())
         steps["recovery"] = {"seconds_from_broker_ready_to_all_stored": round(time.monotonic() - up, 2)}
+        _wait("Prometheus to record the empty outbox", lambda: rec.depth(0))
+        recovered = int(s.prom.value(DEPTH))
+        rec.settle("the recovery")
 
         s.con.end(signal.SIGKILL)
         for _ in range(cfg["events_after"]):
@@ -210,7 +284,28 @@ def run_outage() -> dict:
         again = s.outbox.db.execute("UPDATE outbox SET sent_at=NULL WHERE id > (SELECT MAX(id) - 20 FROM outbox)").rowcount
         _wait("resent duplicates", lambda: s.sent_all() and s.con.count("duplicate ") >= duplicates + again)
         steps["lost_acknowledgement"] = {"messages_sent_twice": again}
-        return s.result(steps)
+        rec.resent = again
+        try:
+            rec.settle("the final counts")
+        except TimeoutError:
+            pass                             # a mismatch is a result here, not a crash
+        counters, q = rec.compare(), s.prom.value
+        peak = int(max(v for _, v in s.prom.samples(DEPTH)))
+        out = s.result(steps)
+        out["metrics"] = {
+            "prometheus": s.prom.version(), "prometheus_memory": s.stack.memory("prometheus"),
+            "scrape_interval": load("metrics")["outage_test"]["scrape_interval"],
+            "outbox_depth": {"during_outage": rising, "peak": peak, "queued_in_outbox": c["pending"], "after_recovery": recovered},
+            "seconds_since_last_publish_during_outage": round(since, 1),
+            "counters": counters,
+            **{f"publish_latency_p{p}_ms": round(1000 * q(f'histogram_quantile(0.{p}, sum by (le) (voltguard_publish_latency_seconds_bucket{{job="publisher"}}))'), 1) for p in (50, 95)},
+            "resident_memory_mb": {j: round(q(f'voltguard_process_resident_memory_bytes{{job="{j}"}}') / 1e6)
+                                   for j in ("edge", "publisher", "consumer") if j != "edge" or with_edge},
+            "edge": _edge_snapshot(s) if with_edge else None}
+        out["metrics"]["matches"] = (all(x["recorded"] == x["expected"] for x in counters) and peak == c["pending"] == rising[-1]
+                                     and rising == sorted(rising) and recovered == 0)
+        out["passed"] = out["passed"] and out["metrics"]["matches"]
+        return out
 
 
 class _Killer:

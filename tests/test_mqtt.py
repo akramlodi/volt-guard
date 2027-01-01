@@ -179,7 +179,7 @@ def test_backoff_doubles_is_capped_at_30_s_and_resets(edge):
 
 
 def test_unreachable_broker_is_reported_as_a_failure():
-    t = publisher.MqttTransport("127.0.0.1", outage._free_port())
+    t = publisher.MqttTransport("127.0.0.1", outage._free_ports(1)[0])
     with pytest.raises(OSError):
         t.deliver("x", "y")
     t.close()
