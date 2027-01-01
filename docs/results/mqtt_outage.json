@@ -1,0 +1,38 @@
+{
+  "note": "Synthetic events through the real event store, publisher, broker and consumer. Timings are indicative only: the broker runs in a local Linux VM.",
+  "broker": "mosquitto version 2.1.4",
+  "vehicles": 3,
+  "steps": {
+    "online": {
+      "stored_by_consumer": 33
+    },
+    "outage": {
+      "seconds": 8.0,
+      "queued": 300,
+      "attempts_on_oldest_message": 6,
+      "publisher_killed_and_restarted": true,
+      "delivered_during_outage": 0
+    },
+    "recovery": {
+      "seconds_from_broker_ready_to_all_stored": 5.37
+    },
+    "consumer_killed": {
+      "events_held_by_broker": 30
+    },
+    "lost_acknowledgement": {
+      "messages_sent_twice": 20,
+      "duplicates_ignored": 20
+    }
+  },
+  "result": {
+    "events_sent": 363,
+    "events_stored": 363,
+    "missing": 0,
+    "unexpected": 0,
+    "stored_more_than_once": 0,
+    "altered": 0,
+    "vehicles_out_of_order": 0,
+    "rejected": 0
+  },
+  "passed": true
+}

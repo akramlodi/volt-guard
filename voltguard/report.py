@@ -1,7 +1,8 @@
-"""Render the docs from docs/results/*.json. No number in the docs is typed by hand.
+"""Render the docs from docs/results/*.json. No measured number in the docs is typed by hand.
 
 `render` rewrites docs/results/summary.md and the marked blocks in README.md and
-docs/limitations.md. `python -m voltguard report` reruns every result first.
+docs/limitations.md. `python -m voltguard report` reruns every
+result first, except the outage test, which needs Docker and has its own command.
 """
 import json
 import re
@@ -80,6 +81,22 @@ def int8_text(c) -> str:
     return f"{size} {lat}\n\n{table}\n\nIndicative only: one laptop, with calls to the two models alternated."
 
 
+def outage_text(o) -> str:
+    s, r = o["steps"], o["result"]
+    rows = [
+        ["Broker up", f"{s['online']['stored_by_consumer']} events stored"],
+        [f"Broker stopped for {s['outage']['seconds']} s, publisher killed and restarted",
+         f"{s['outage']['queued']} events queued, {s['outage']['delivered_during_outage']} delivered, "
+         f"{s['outage']['attempts_on_oldest_message']} attempts on the oldest"],
+        ["Broker started again", f"all stored {s['recovery']['seconds_from_broker_ready_to_all_stored']} s after the broker was ready"],
+        ["Consumer killed", f"{s['consumer_killed']['events_held_by_broker']} events held by the broker, then stored"],
+        ["Acknowledgements lost", f"{s['lost_acknowledgement']['messages_sent_twice']} messages sent twice, "
+                                  f"{s['lost_acknowledgement']['duplicates_ignored']} duplicates ignored"]]
+    return (f"Result: **{'passed' if o['passed'] else 'FAILED'}**. {r['events_sent']} events for {o['vehicles']} vehicles were sent and "
+            f"{r['events_stored']} stored: {r['missing']} missing, {r['stored_more_than_once']} stored more than once, {r['altered']} altered, "
+            f"{r['vehicles_out_of_order']} vehicles out of order.\n\n{_table(['Step', 'Outcome'], rows)}\n\n{o['note']} Broker: {o['broker']}.")
+
+
 def blocks() -> dict:
     """{name: markdown} for every generated block."""
     load = lambda n: json.loads((path("results_dir") / f"{n}.json").read_text())
@@ -145,10 +162,11 @@ def blocks() -> dict:
         f"- The fault-seen flag is permanent, so a false alarm also leaves it set. In cross-validation {mon['false_alarm_vehicles']} of "
         f"{mon['normal_vehicles']} normal vehicles would end up flagged."])
     return {"summary": summary, "readme-results": f"{cv_intro}\n\n{_folds(cv)}\n\nService recommended, by fault:\n\n{_by_class(p)}\n\n{checks_text}",
-            "readme-int8": int8, "limitations-evaluation": limits}
+            "readme-int8": int8, "mqtt-outage": outage_text(load("mqtt_outage")), "limitations-evaluation": limits}
 
 
-TARGETS = {"readme-results": "README.md", "readme-int8": "README.md", "limitations-evaluation": "docs/limitations.md"}
+TARGETS = {"readme-results": "README.md", "readme-int8": "README.md", "limitations-evaluation": "docs/limitations.md",
+           "mqtt-outage": "docs/mqtt.md"}
 
 
 def inject(text: str, name: str, body: str) -> str:
