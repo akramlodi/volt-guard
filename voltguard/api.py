@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 
 from .config import ROOT, load, path
+from .cpp_runtime import CppScorer
 from .metrics import CONTENT_TYPE
 from .models import Scorer
 from .service import MonitorService
@@ -15,16 +16,18 @@ from .store import EventStore
 INDEX = Path(__file__).parent / "static" / "index.html"
 
 
-def create_app(service: MonitorService | None = None, database=None) -> FastAPI:
+def create_app(service: MonitorService | None = None, database=None, runtime="python") -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         svc = service
         if svc is None:
-            svc = MonitorService(Scorer(), EventStore(database or ROOT / load("server")["database"]))
+            svc = MonitorService(CppScorer() if runtime == "cpp" else Scorer(), EventStore(database or ROOT / load("server")["database"]))
         app.state.svc = svc
         svc.start()
         yield
         svc.stop()
+        if service is None and runtime == "cpp":
+            svc.scorer.close()
         svc.store.close()
 
     app = FastAPI(title="VoltGuard", description="Read-only diagnostics prototype", lifespan=lifespan)

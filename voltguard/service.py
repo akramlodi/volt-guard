@@ -87,7 +87,7 @@ class VehicleMonitor:
 class MonitorService:
     def __init__(self, scorer, store, items=None, speedup=None):
         speedup = speedup or load("server")["speedup"]
-        self.store, self.metrics = store, EdgeMetrics()
+        self.scorer, self.store, self.metrics = scorer, store, EdgeMetrics()
         self.monitors = {i["vin"]: VehicleMonitor(i, scorer, store, speedup, self.metrics) for i in items or playlist()}
 
     def start(self):

@@ -134,10 +134,10 @@ def export_cnn(net, calib: np.ndarray, out) -> None:
     os.remove(pre)
 
 
-def onnx_session(p, threads=1):
+def onnx_session(p, threads=None):
     import onnxruntime as ort
-    o = ort.SessionOptions()
-    o.intra_op_num_threads = o.inter_op_num_threads = threads
+    o, r = ort.SessionOptions(), load("runtime")
+    o.intra_op_num_threads, o.inter_op_num_threads = threads or r["intra_op_threads"], threads or r["inter_op_threads"]
     return ort.InferenceSession(str(p), o, providers=["CPUExecutionProvider"])
 
 
@@ -148,7 +148,7 @@ class Scorer:
         import xgboost as xgb
         a = artifacts or path("artifacts_dir")
         self.xgb = xgb.Booster(model_file=str(a / "xgboost.json"))
-        self.xgb.set_param({"nthread": 1})
+        self.xgb.set_param({"nthread": load("runtime")["intra_op_threads"]})
         forest = a / "isolation_forest.joblib"      # advisory, so cross-validation folds omit it
         self.iforest = joblib.load(forest) if forest.exists() else None
         self.cnn = onnx_session(a / "cnn_int8.onnx")

@@ -87,7 +87,10 @@ class DiagnosticEngine:
 
     def _window(self, t, w):
         row = features(w)
-        scores = {k: float(v[0]) for k, v in self.scorer.score(row, channels(w), self.models).items()}
+        if hasattr(self.scorer, "score_window"):     # the C++ service does its own feature extraction
+            scores = self.scorer.score_window(w[0])
+        else:
+            scores = {k: float(v[0]) for k, v in self.scorer.score(row, channels(w), self.models).items()}
         found = evidence(row[0])
         agree = all(scores[m] > self.scorer.thresholds[m] for m in self.gate)
         cell, confirmed = int(suspect_cell(w)[0]), bool(found) and agree

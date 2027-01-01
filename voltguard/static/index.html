@@ -121,7 +121,7 @@ async function refresh(){
       $('seen').replaceChildren(...seenEl(d));const last=ev.find(e=>e.kind==='state_change');$('why').textContent=last?'Last change: '+describe(last.detail)+'.':'No state changes yet.';$('why').textContent+=seenText(d);
       const t=d.telemetry;$('facts').replaceChildren(fact('Simulated time',hrs(d.t)),fact('Confirmed windows',`${d.confirmed_windows} (service at ${d.service_windows})`),
         fact('Suspect cell',d.suspect_cell??'none'),...(t?[fact('Pack',t.sum_voltage+' V'),fact(t.sum_current<0?'Charging':'Discharging',Math.abs(t.sum_current)+' A'),fact('State of charge',t.soc+' %'),fact('Max temperature',t.max_temp+' °C')]:[]),
-        ...(d.last_window?[fact('Isolation Forest (advisory)',d.last_window.scores.isolation_forest.toFixed(3))]:[]));
+        ...(d.last_window?.scores.isolation_forest!=null?[fact('Isolation Forest (advisory)',d.last_window.scores.isolation_forest.toFixed(3))]:[]));
       w.reverse();for(const m of['xgboost','cnn_int8'])line($('c-'+m),w,m,d.thresholds[m]);
       if(d.cells_mv){bars($('cells'),d.cell_deviation_mv,d.cells_mv,d.suspect_cell);
         $('cellsub').textContent='Latest sample, in mV.'+(d.suspect_cell?` Highlighted: suspect cell ${d.suspect_cell}`:'');

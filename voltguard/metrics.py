@@ -66,10 +66,16 @@ class TimedScorer:
 
     def __init__(self, scorer, histogram):
         self.scorer, self.histogram, self.thresholds = scorer, histogram, scorer.thresholds
+        if hasattr(scorer, "score_window"):
+            self.score_window = self._score_window
 
     def score(self, *args):
         with self.histogram.time():
             return self.scorer.score(*args)
+
+    def _score_window(self, window):
+        with self.histogram.time():
+            return self.scorer.score_window(window)
 
 
 class PublisherMetrics(_Metrics):
