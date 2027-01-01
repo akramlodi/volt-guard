@@ -93,10 +93,45 @@ INT8 quantization reduced the model file by 39.6%. On this machine it was also s
 
 | CNN, one window | Size | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- | --- |
-| float32 | 27.0 KiB | 12.9 | 13.6 | 13.8 |
-| INT8 | 16.3 KiB | 10.1 | 10.6 | 10.8 |
+| float32 | 27.0 KiB | 13.1 | 14.2 | 19.7 |
+| INT8 | 16.3 KiB | 10.3 | 11.0 | 16.4 |
 
 Indicative only: one laptop, with calls to the two models alternated.
+
+## MQTT and PostgreSQL: outage test
+
+Result: **passed**.
+
+| Sent | Stored | Duplicates ignored | Missing | Stored twice | Altered | Sequence gaps | Out-of-order arrivals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 393 | 393 | 20 | 0 | 0 | 0 | 0 | 0 |
+
+| Step | Outcome |
+| --- | --- |
+| Broker up | 33 events stored |
+| Broker stopped for 8.0 s, publisher killed and restarted | 300 events queued, 0 delivered, 6 attempts on the oldest |
+| Broker started again | all stored 5.49 s after the broker was ready |
+| Consumer killed | 30 events held by the broker, then stored |
+| PostgreSQL stopped | 30 events held by the broker, then stored |
+| Acknowledgements lost | 20 messages sent twice |
+
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:39:08+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 22.82MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+
+## MQTT and PostgreSQL: broker-kill test
+
+The broker was killed with SIGKILL 20 times, 10 of them in the middle of a burst and the rest right after the last acknowledgement. The consumer had never run, so the events existed only in the broker. Of 803 acknowledged events, **0 were lost**.
+
+Result: **passed**.
+
+| Sent | Stored | Duplicates ignored | Missing | Stored twice | Altered | Sequence gaps | Out-of-order arrivals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 803 | 803 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:40:14+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 30.84MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+
+## Sequence check of the local PostgreSQL database
+
+PostgreSQL was running at the last report and held no events.
 
 ## Dataset
 
@@ -123,10 +158,10 @@ macOS-27.3-arm64-arm-64bit, Python 3.12.14. Indicative only: one laptop, no ther
 
 | Stage, one window | p50 (us) | p95 (us) | p99 (us) |
 | --- | --- | --- | --- |
-| features | 68.3 | 89.7 | 163.8 |
-| cnn channels | 41.2 | 46.5 | 49.6 |
-| xgboost | 20.2 | 22.0 | 26.9 |
-| isolation forest | 3371.0 | 3508.4 | 3602.2 |
-| can snapshot encode decode | 22.2 | 23.5 | 27.9 |
+| features | 66.2 | 73.8 | 81.2 |
+| cnn channels | 45.3 | 55.3 | 82.1 |
+| xgboost | 20.5 | 25.1 | 40.8 |
+| isolation forest | 3487.1 | 4052.6 | 4314.9 |
+| can snapshot encode decode | 24.8 | 32.3 | 34.7 |
 
-Full replay over the virtual CAN bus with all three models: 5,261 samples/s, 52,610 times real time. Resident memory 229 MB.
+Full replay over the virtual CAN bus with all three models: 4,829 samples/s, 48,290 times real time. Resident memory 230 MB.

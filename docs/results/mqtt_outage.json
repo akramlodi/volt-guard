@@ -1,7 +1,13 @@
 {
-  "note": "Synthetic events through the real event store, publisher, broker and consumer. Timings are indicative only: the broker runs in a local Linux VM.",
+  "note": "Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM.",
+  "measured_at": "2027-01-01T06:39:08+00:00",
   "broker": "mosquitto version 2.1.4",
-  "vehicles": 3,
+  "postgres": "17.12",
+  "postgres_memory": {
+    "in_use": "22.82MiB",
+    "container_limit": "512MiB",
+    "docker_vm_total_mib": 1959
+  },
   "steps": {
     "online": {
       "stored_by_consumer": 33
@@ -14,25 +20,57 @@
       "delivered_during_outage": 0
     },
     "recovery": {
-      "seconds_from_broker_ready_to_all_stored": 5.37
+      "seconds_from_broker_ready_to_all_stored": 5.49
     },
     "consumer_killed": {
       "events_held_by_broker": 30
     },
+    "database_stopped": {
+      "events_sent_meanwhile": 30
+    },
     "lost_acknowledgement": {
-      "messages_sent_twice": 20,
-      "duplicates_ignored": 20
+      "messages_sent_twice": 20
     }
   },
   "result": {
-    "events_sent": 363,
-    "events_stored": 363,
+    "events_sent": 393,
+    "events_stored": 393,
     "missing": 0,
     "unexpected": 0,
     "stored_more_than_once": 0,
     "altered": 0,
     "vehicles_out_of_order": 0,
-    "rejected": 0
+    "rejected": 0,
+    "sequence_conflicts": 0,
+    "sequence_gaps": 0,
+    "out_of_order_arrivals": 0,
+    "duplicates_ignored": 20
   },
+  "sequence_report": [
+    {
+      "vehicle_id": "test_1",
+      "events": 131,
+      "last_sequence": 131,
+      "gaps": 0,
+      "missing_events": 0,
+      "out_of_order": 0
+    },
+    {
+      "vehicle_id": "test_2",
+      "events": 131,
+      "last_sequence": 131,
+      "gaps": 0,
+      "missing_events": 0,
+      "out_of_order": 0
+    },
+    {
+      "vehicle_id": "test_3",
+      "events": 131,
+      "last_sequence": 131,
+      "gaps": 0,
+      "missing_events": 0,
+      "out_of_order": 0
+    }
+  ],
   "passed": true
 }

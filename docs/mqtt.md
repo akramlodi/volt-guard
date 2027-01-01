@@ -4,7 +4,7 @@ The edge publishes diagnostic events, not telemetry. Two things produce a messag
 
 ```
 engine -> event store + outbox -> publisher -> Mosquitto -> consumer -> cloud database
-          (one SQLite transaction)  (QoS 1)     (Docker)     (dedupes on event_id)
+          (one SQLite transaction)  (QoS 1)     (Docker)     (dedupes on event_id)  (PostgreSQL)
 ```
 
 The publisher only publishes and the edge never subscribes, so nothing on the broker can reach the edge.
@@ -22,12 +22,13 @@ The code uses `DOCKER_HOST` or `DOCKER_CONTEXT` if set, then the `voltguard` Col
 
 ```sh
 .venv/bin/python -m voltguard broker up    # stop with: broker down
-.venv/bin/python -m voltguard consume      # writes artifacts/cloud.db
+.venv/bin/python -m voltguard postgres up  # stop with: postgres down
+.venv/bin/python -m voltguard consume      # writes to PostgreSQL
 .venv/bin/python -m voltguard publish      # reads the outbox in artifacts/voltguard.db
 .venv/bin/python -m voltguard serve        # produces events
 ```
 
-Start the consumer before the publisher the first time. See "What is not guaranteed". Settings are in `configs/mqtt.yaml`.
+The consumer does not have to be running, or ever have run, when the first event is sent. `broker up` registers its session with the broker. Settings are in `configs/mqtt.yaml` and `configs/cloud.yaml`. The database is described in [cloud-db.md](cloud-db.md).
 
 **Security:** the broker has no authentication, no authorisation and no TLS. That is acceptable only because its port is bound to 127.0.0.1. Any program on this computer can publish to it. Do not expose it to a network.
 
@@ -66,17 +67,27 @@ Example:
 ## Delivery guarantees
 
 - **No event without its message.** The event, the flag and the outbox row are written in one transaction.
-- **At least once on the wire.** A row is marked sent only after the broker's PUBACK. If the PUBACK is lost, the message is sent again.
+- **At least once on the wire.** Messages use QoS 1. A row is marked sent only after the broker's PUBACK and a second round trip, explained below. If either is lost, the message is sent again.
+- **Acknowledged events survive a broker crash.** An event marked as sent is saved in the broker's Docker volume and is still there after a SIGKILL and restart.
+- **The consumer can be away.** Its session is persistent, so the broker holds up to 100,000 messages for it. If PostgreSQL is down, the consumer disconnects without acknowledging and the broker keeps the messages.
 - **Exactly-once effect at the consumer.** `event_id` is unique in the cloud database, so a repeat is counted and dropped. The consumer acknowledges a message only after its commit.
 - **In order per vehicle.** One message is in flight at a time, oldest first, and a failed message blocks those behind it. A lock file prevents a second publisher on the same database.
-- Messages that do not match the schema go to a `rejected` table with the reason. They are acknowledged, so that they do not block the queue.
+- Messages that do not match the schema are written to the consumer's log with the reason and the full body. They are acknowledged, so that they do not block the queue.
+
+### How broker persistence works
+
+Mosquitto's SQLite persistence plugin writes to the `mosquitto-data` volume with `sync full` and `flush_period 0`. The plugin's documentation calls the period a positive number. Version 2.1.4 accepts 0, which means "commit on the next loop step". The image is pinned to that version for this reason.
+
+That setting alone is not enough. Mosquitto sends PUBACK and commits the message a moment later, and our kill test lost an acknowledged event in that gap. The broker commits before it reads its next packet, so after each PUBACK the publisher sends one harmless request (an UNSUBSCRIBE for a topic it never subscribed to) and waits for the answer. Only then is the row marked sent. This relies on how Mosquitto 2.1.4 works, not on the MQTT standard. Run the broker-kill test again before changing the broker or its version.
 
 ### What is not guaranteed
-- **The consumer must have connected once before the first event is published.** The broker acknowledges a message even when nobody has subscribed, and then drops it. After its first connection the consumer has a persistent session, and the broker queues up to 100,000 messages while it is away.
-- **PUBACK does not mean the message is on the broker's disk.** The broker is set to save its queue after every change, but it does not wait for that save before acknowledging. A broker crash or power cut can therefore lose acknowledged messages that the consumer had not yet received. A normal stop saves everything.
-- A power cut at the edge can lose the last events, because SQLite runs with `synchronous=NORMAL`. A process crash cannot.
+- **Loss of the volume or disk.** If `mosquitto-data` is deleted or damaged, acknowledged events that the consumer has not stored are gone. The edge does not send them again by itself.
+- **Power loss is not tested.** The plugin asks for a full sync, but only process kills are tested, and the Docker VM sits between the broker and the real disk.
+- **The session must exist.** `broker up` creates it. If you start the container with `docker compose` directly and publish before the consumer has ever connected, the broker acknowledges events and drops them.
+- **More than 100,000 waiting messages.** The broker drops messages beyond that limit.
+- A power cut at the edge can lose the last events, because SQLite runs there with `synchronous=NORMAL`. A process crash cannot.
 - Alerts recorded before this feature existed are not sent. Later events still carry `fault_seen: true`.
-- Sent rows are kept, so the outbox grows until the file is deleted. If the edge database is deleted, `sequence` starts again at 1.
+- Sent rows are kept, so the outbox grows until the file is deleted. **If the edge database is deleted, `sequence` starts again at 1** and the cloud database refuses the new events. See [cloud-db.md](cloud-db.md#starting-again).
 
 ## During an outage
 
@@ -85,20 +96,41 @@ Example:
 3. Once the broker is back, the queue drains in order. That can start up to 30 seconds later, because the publisher may be waiting.
 4. If the publisher is restarted during the outage, it continues from the outbox.
 
-## Outage test
+## Failure tests
 
-`.venv/bin/python -m voltguard outage` runs the real processes against a temporary broker with its own port and volume, and rewrites the block below. The same scenario is an integration test: `pytest -m docker`. Without Docker it is skipped.
+Both tests run the real processes against temporary containers with their own ports and volumes, and rewrite the blocks below. They are also integration tests (`pytest -m docker`), skipped without Docker. After each one the sequence report runs on the test's database.
+
+### Outage: `python -m voltguard outage`
 
 <!-- generated:mqtt-outage -->
-Result: **passed**. 363 events for 3 vehicles were sent and 363 stored: 0 missing, 0 stored more than once, 0 altered, 0 vehicles out of order.
+Result: **passed**.
+
+| Sent | Stored | Duplicates ignored | Missing | Stored twice | Altered | Sequence gaps | Out-of-order arrivals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 393 | 393 | 20 | 0 | 0 | 0 | 0 | 0 |
 
 | Step | Outcome |
 | --- | --- |
 | Broker up | 33 events stored |
 | Broker stopped for 8.0 s, publisher killed and restarted | 300 events queued, 0 delivered, 6 attempts on the oldest |
-| Broker started again | all stored 5.37 s after the broker was ready |
+| Broker started again | all stored 5.49 s after the broker was ready |
 | Consumer killed | 30 events held by the broker, then stored |
-| Acknowledgements lost | 20 messages sent twice, 20 duplicates ignored |
+| PostgreSQL stopped | 30 events held by the broker, then stored |
+| Acknowledgements lost | 20 messages sent twice |
 
-Synthetic events through the real event store, publisher, broker and consumer. Timings are indicative only: the broker runs in a local Linux VM. Broker: mosquitto version 2.1.4.
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:39:08+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 22.82MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
 <!-- end:mqtt-outage -->
+
+### Broker kill: `python -m voltguard broker-kill`
+
+<!-- generated:mqtt-kill -->
+The broker was killed with SIGKILL 20 times, 10 of them in the middle of a burst and the rest right after the last acknowledgement. The consumer had never run, so the events existed only in the broker. Of 803 acknowledged events, **0 were lost**.
+
+Result: **passed**.
+
+| Sent | Stored | Duplicates ignored | Missing | Stored twice | Altered | Sequence gaps | Out-of-order arrivals |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 803 | 803 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM. Measured 2027-01-01T06:40:14+00:00 with mosquitto version 2.1.4 and PostgreSQL 17.12. PostgreSQL was using 30.84MiB of memory (container limit 512MiB, Docker VM 1959 MiB).
+<!-- end:mqtt-kill -->

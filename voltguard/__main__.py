@@ -14,9 +14,12 @@ COMMANDS = {
     "render": "only rewrite the docs from the existing result files",
     "serve": "replay test vehicles and serve the dashboard",
     "broker": "start or stop the local Mosquitto broker in Docker",
+    "postgres": "start or stop the local PostgreSQL database in Docker",
     "publish": "send queued events from the outbox to the broker",
-    "consume": "store events from the broker in the cloud database",
-    "outage": "run the broker outage test and write docs/results/mqtt_outage.json",
+    "consume": "store events from the broker in PostgreSQL",
+    "sequences": "check the PostgreSQL events for sequence gaps and out-of-order arrivals",
+    "outage": "test a broker, consumer and database outage and record the result (needs Docker)",
+    "broker-kill": "kill the broker repeatedly and check that no acknowledged event is lost (needs Docker)",
 }
 
 
@@ -45,7 +48,14 @@ def run(cmd: str, args) -> None:
     elif cmd == "report":
         import subprocess
         import sys
-        for c in ("prepare", "checks", "train", "calibrate", "evaluate", "crossval", "benchmark", "render"):
+
+        from .stack import available
+        steps = ["prepare", "checks", "train", "calibrate", "evaluate", "crossval", "benchmark"]
+        if available():
+            steps += ["outage", "broker-kill"]
+        else:
+            print("== Docker is not running: outage and broker-kill skipped, their last recorded results are kept")
+        for c in (*steps, "sequences"):      # every one of the last three also renders the docs
             print(f"== {c}", flush=True)     # fresh process each, so benchmark memory is clean
             subprocess.run([sys.executable, "-m", "voltguard", c], check=True)
     elif cmd == "serve":
@@ -56,18 +66,25 @@ def run(cmd: str, args) -> None:
         cfg = load("server")
         uvicorn.run(create_app(database=args.db), host=cfg["host"], port=args.port or cfg["port"], log_level="warning")
 
-    elif cmd == "broker":
-        from .broker import main as broker
-        broker(args.action)
+    elif cmd in ("broker", "postgres"):
+        from .stack import main as stack
+        stack(cmd, args.action)
     elif cmd == "publish":
         from .publisher import main as publish
         publish(args.db, args.port)
     elif cmd == "consume":
         from .consumer import main as consume
         consume(args.db, args.port)
-    elif cmd == "outage":
+    elif cmd == "sequences":
+        from .cloud import report_sequences
+        from .report import render
+        print(json.dumps(r := report_sequences(), indent=2))
+        render()
+        if not r.get("ok", True):
+            raise SystemExit("sequence gaps or out-of-order arrivals found")
+    elif cmd in ("outage", "broker-kill"):
         from .outage import main as outage
-        outage()
+        outage(cmd)
 
 
 def main() -> None:
@@ -75,10 +92,10 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, text in COMMANDS.items():
         s = sub.add_parser(name, help=text)
-        if name == "broker":
+        if name in ("broker", "postgres"):
             s.add_argument("action", choices=("up", "down"))
         if name in ("serve", "publish", "consume"):
-            s.add_argument("--db", help="database file (default: from configs/)")
+            s.add_argument("--db", help="SQLite file, or PostgreSQL connection string for consume (default: from configs/)")
             s.add_argument("--port", type=int)
     args = p.parse_args()
     run(args.cmd, args)

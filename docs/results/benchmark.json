@@ -8,44 +8,44 @@
   },
   "single_window_latency": {
     "features": {
-      "p50_us": 68.3,
-      "p95_us": 89.7,
-      "p99_us": 163.8
+      "p50_us": 66.2,
+      "p95_us": 73.8,
+      "p99_us": 81.2
     },
     "cnn_channels": {
-      "p50_us": 41.2,
-      "p95_us": 46.5,
-      "p99_us": 49.6
+      "p50_us": 45.3,
+      "p95_us": 55.3,
+      "p99_us": 82.1
     },
     "xgboost": {
-      "p50_us": 20.2,
-      "p95_us": 22.0,
-      "p99_us": 26.9
+      "p50_us": 20.5,
+      "p95_us": 25.1,
+      "p99_us": 40.8
     },
     "isolation_forest": {
-      "p50_us": 3371.0,
-      "p95_us": 3508.4,
-      "p99_us": 3602.2
+      "p50_us": 3487.1,
+      "p95_us": 4052.6,
+      "p99_us": 4314.9
     },
     "can_snapshot_encode_decode": {
-      "p50_us": 22.2,
-      "p95_us": 23.5,
-      "p99_us": 27.9
+      "p50_us": 24.8,
+      "p95_us": 32.3,
+      "p99_us": 34.7
     }
   },
   "cnn_int8_vs_fp32": {
     "rounds": 8,
     "windows_per_round": 1000,
     "fp32": {
-      "p50_us": 12.9,
-      "p95_us": 13.6,
-      "p99_us": 13.8,
+      "p50_us": 13.1,
+      "p95_us": 14.2,
+      "p99_us": 19.7,
       "bytes": 27685
     },
     "int8": {
-      "p50_us": 10.1,
-      "p95_us": 10.6,
-      "p99_us": 10.8,
+      "p50_us": 10.3,
+      "p95_us": 11.0,
+      "p99_us": 16.4,
       "bytes": 16718
     },
     "rounds_int8_faster": {
@@ -56,10 +56,10 @@
   },
   "end_to_end_replay": {
     "samples": 10270,
-    "wall_s": 1.95,
-    "samples_per_s": 5261,
-    "times_real_time": 52610,
-    "cpu_s": 1.95
+    "wall_s": 2.13,
+    "samples_per_s": 4829,
+    "times_real_time": 48290,
+    "cpu_s": 2.11
   },
-  "resident_memory_mb": 229
+  "resident_memory_mb": 230
 }

@@ -1,16 +1,19 @@
 """MQTT unit tests. None of these needs Docker or a broker."""
 import ast
 import json
-import sqlite3
+import threading
+import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
+import psycopg
 import pytest
 from hypothesis import given, strategies as st
+from sqlite_store import SqliteStore
 
 import voltguard
-from voltguard import outage, payload, publisher
+from voltguard import cloud, consumer, outage, payload, publisher
 from voltguard.config import load
-from voltguard.consumer import CloudStore
 from voltguard.outbox import Outbox
 from voltguard.rules import MONITOR, NORMAL, SERVICE, UNAVAILABLE
 from voltguard.store import EventStore
@@ -180,6 +183,21 @@ def test_unreachable_broker_is_reported_as_a_failure():
     t.close()
 
 
+@pytest.mark.parametrize("answers", [True, False])
+def test_puback_alone_is_not_enough(answers):
+    """The broker must also answer a later request, which proves it saved the message."""
+    t = publisher.MqttTransport("x", 1)
+    t.cfg = t.cfg | {"ack_timeout_s": 0.2}
+    t.answered = threading.Event()
+    t.client = SimpleNamespace(publish=lambda *a, **k: SimpleNamespace(is_published=lambda: True, wait_for_publish=None),
+                               unsubscribe=lambda topic: t.answered.set() if answers else None)
+    if answers:
+        t.deliver("x", "y")
+    else:
+        with pytest.raises(publisher.SendError, match="commit confirmation"):
+            t.deliver("x", "y")
+
+
 def test_second_publisher_is_refused(tmp_path):
     import fcntl
     with open(tmp_path / "a.db.publisher.lock", "w") as f:
@@ -194,33 +212,108 @@ def test_edge_never_subscribes():
         assert "subscribe" not in used or f.name == "consumer.py", f.name
 
 
-# ---- consumer ------------------------------------------------------------
+# ---- consumer and cloud store (on a SQLite stand-in) ----------------------
+
+def deliver(store, p, topic=None):
+    return consumer.handle(store, topic or payload.topic(p["vehicle_id"]), json.dumps(p).encode())[0]
+
 
 def test_duplicates_are_ignored_even_after_a_restart(tmp_path):
     p = good()
-    topic, body = payload.topic("vin_1"), json.dumps(p).encode()
-    s = CloudStore(tmp_path / "c.db")
-    assert [s.handle(topic, body), s.handle(topic, body)] == ["stored", "duplicate"]
-    s.close()
-    s = CloudStore(tmp_path / "c.db")
-    assert s.handle(topic, body) == "duplicate"
-    assert s.counts() == {"stored": 1, "rejected": 0, "duplicates": 2}
-    assert s.events()[0]["event_id"] == p["event_id"] and s.events()[0]["suspected_cell"] == 6
+    assert [deliver(SqliteStore(tmp_path / "c.db"), p) for _ in range(3)] == ["stored", "duplicate", "duplicate"]
+    (row,) = SqliteStore(tmp_path / "c.db").rows()
+    assert (row["event_id"], row["event_time"], row["score"], row["suspected_cell"]) == (p["event_id"], p["timestamp"], 0.91, 6)
 
 
-def test_bad_messages_are_kept_aside_not_stored(tmp_path):
-    s = CloudStore(tmp_path / "c.db")
-    assert s.handle(payload.topic("vin_1"), b"{") == "rejected"
-    assert s.handle(payload.topic("vin_2"), json.dumps(good()).encode()) == "rejected"      # wrong topic
-    assert s.handle(payload.topic("vin_1"), json.dumps(good(schema_version=2)).encode()) == "rejected"
-    assert s.counts() == {"stored": 0, "rejected": 3, "duplicates": 0}
+@given(st.lists(st.integers(1, 8), max_size=40))
+def test_any_pattern_of_repeats_stores_each_event_once(order):
+    events = {n: good(sequence=n, event_id=str(uuid.UUID(int=n))) for n in range(1, 9)}
+    s = SqliteStore()
+    outcomes = [deliver(s, events[n]) for n in order]
+    assert outcomes.count("stored") == len(set(order)) == len(s.rows())
+    assert outcomes.count("duplicate") == len(order) - len(set(order))
 
 
-def test_consumer_database_enforces_unique_ids(tmp_path):
-    s = CloudStore(tmp_path / "c.db")
-    s.handle(payload.topic("vin_1"), json.dumps(good()).encode())
-    with pytest.raises(sqlite3.IntegrityError):
-        s.db.execute("INSERT INTO events(event_id) SELECT event_id FROM events")
+def test_bad_messages_are_logged_and_not_stored():
+    s = SqliteStore()
+    assert consumer.handle(s, payload.topic("vin_1"), b"{")[1].startswith("rejected ")
+    assert deliver(s, good(), topic=payload.topic("vin_2")) == "rejected"
+    assert deliver(s, good(schema_version=2)) == "rejected"
+    assert s.rows() == []
+
+
+def test_reused_sequence_number_is_a_conflict_with_the_event_in_the_log():
+    s, clash = SqliteStore(), good()
+    deliver(s, good())
+    outcome, text = consumer.handle(s, payload.topic("vin_1"), json.dumps(clash).encode())
+    assert outcome == "conflict" and clash["event_id"] in text and len(s.rows()) == 1
+
+
+class FakeClient:
+    def __init__(self):
+        self.acked, self.disconnected = [], False
+
+    def ack(self, mid, qos):
+        self.acked.append(mid)
+
+    def disconnect(self):
+        self.disconnected = True
+
+
+def test_message_is_not_acknowledged_when_the_database_fails():
+    class Broken:
+        def insert(self, p):
+            raise psycopg.OperationalError("gone")
+    c, client = consumer.Consumer(("x", 1), log=lambda s: None), FakeClient()
+    m = SimpleNamespace(topic=payload.topic("vin_1"), payload=json.dumps(good()).encode(), mid=1, qos=1)
+    c.store = Broken()
+    c._on_message(client, None, m)
+    c._on_message(client, None, m)           # already buffered by the client
+    assert client.acked == [] and client.disconnected and c.store is None
+    c.store = SqliteStore()
+    c._on_message(client, None, m)
+    assert client.acked == [1] and len(c.store.rows()) == 1
+
+
+# ---- sequence report -----------------------------------------------------
+
+def sequences(*arrivals, vehicle="vin_1", store=None):
+    s = store or SqliteStore()
+    for n in arrivals:
+        deliver(s, good(vehicle_id=vehicle, sequence=n))
+    return s
+
+
+@pytest.mark.parametrize("arrivals, gaps, missing, late", [
+    ((1, 2, 3), 0, 0, 0), ((1,), 0, 0, 0), ((1, 2, 5), 1, 2, 0), ((3, 4), 1, 2, 0), ((1, 3, 5, 6), 2, 2, 0),
+    ((1, 3, 2), 0, 0, 1), ((3, 1, 2), 0, 0, 2), ((2, 1, 5), 1, 2, 1)])
+def test_sequence_report(arrivals, gaps, missing, late):
+    (r,) = sequences(*arrivals).sequence_report()
+    assert (r["gaps"], r["missing_events"], r["out_of_order"]) == (gaps, missing, late)
+    assert (r["events"], r["last_sequence"]) == (len(arrivals), max(arrivals))
+    assert cloud.sequences_ok([r]) == (not gaps and not late)
+
+
+def test_sequence_report_keeps_vehicles_apart():
+    s = sequences(1, 2)
+    sequences(1, 3, vehicle="vin_2", store=s)
+    assert [(r["vehicle_id"], r["gaps"]) for r in s.sequence_report()] == [("vin_1", 0), ("vin_2", 1)]
+
+
+@given(st.permutations(range(1, 9)), st.integers(1, 8))
+def test_sequence_report_matches_a_plain_count(order, keep):
+    arrivals = order[:keep]
+    (r,) = sequences(*arrivals).sequence_report()
+    assert r["missing_events"] == max(arrivals) - len(arrivals)
+    assert r["out_of_order"] == sum(n < max(arrivals[:i], default=0) for i, n in enumerate(arrivals))
+
+
+def test_migration_defines_the_columns_the_consumer_writes():
+    sql = "\n".join(f.read_text() for f in sorted(cloud.MIGRATIONS.glob("*.sql")))
+    doc = (Path(voltguard.__file__).parents[1] / "docs" / "cloud-db.md").read_text()
+    for c in (*cloud.COLUMNS, "received_at"):
+        assert f"\n    {c} " in sql and f"| `{c}` |" in doc
+    assert set(cloud.COLUMNS.values()) <= set(payload.FIELDS)
 
 
 # ---- the outage checker itself ------------------------------------------

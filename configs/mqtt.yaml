@@ -8,10 +8,14 @@ poll_interval_s: 0.5            # how often the publisher looks for new outbox r
 backoff: {initial_s: 1, factor: 2, max_s: 30}
 consumer:
   client_id: voltguard-cloud    # fixed, so the broker queues messages while it is away
-  database: artifacts/cloud.db
 outage_test:
   vehicles: 3
   events_online: 30
   events_during_outage: 300
   events_after: 30
   outage_s: 8
+broker_kill_test:
+  vehicles: 3
+  rounds: 20                    # half kill mid-burst, half right after the last acknowledgement
+  events_per_round: 40
+  seed: 5

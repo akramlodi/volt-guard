@@ -1,25 +1,28 @@
-"""Broker outage test, shared by the integration test and `python -m voltguard outage`.
+"""Failure tests, shared by the integration tests and `python -m voltguard outage|broker-kill`.
 
-Uses the real publisher and consumer processes, a real Mosquitto container (its own
-Compose project, volume and port) and the real event store. The events themselves
-are synthetic state sequences, so no trained model is needed.
+They use the real edge store, publisher and consumer with real Mosquitto and PostgreSQL
+containers, in a Compose project of their own with its own volumes and ports. The
+events are synthetic state sequences, so no trained model is needed.
 """
 import json
+import random
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from itertools import cycle
 from pathlib import Path
 
-from .broker import Broker, available
+from . import cloud
 from .config import ROOT, load
-from .consumer import CloudStore
 from .dataset import write_result
 from .outbox import Outbox
+from .publisher import MqttTransport, Publisher
 from .rules import MONITOR, NORMAL, SERVICE
+from .stack import Stack, available
 from .store import EventStore
 
 
@@ -54,6 +57,10 @@ class _Process:
             raise RuntimeError(f"{self.args[0]} exited:\n{self.log.read_text()}")
         return text in self.log.read_text()[self.offset:]
 
+    def count(self, text) -> int:
+        """Lines starting with `text`, over every start of this process."""
+        return sum(x.startswith(text) for x in self.log.read_text().splitlines()) if self.log.exists() else 0
+
     def end(self, sig=signal.SIGTERM):
         if self.p and self.p.poll() is None:
             self.p.send_signal(sig)
@@ -76,7 +83,7 @@ def _emitter(store, vehicles):
 
 
 def check(sent: list, received: list) -> dict:
-    """Compare outbox payloads with what the consumer stored."""
+    """Compare outbox payloads with what the consumer stored, in order of arrival."""
     ids, by_vehicle = [r["event_id"] for r in received], {}
     for r in received:
         by_vehicle.setdefault(r["vehicle_id"], []).append(r["sequence"])
@@ -84,93 +91,220 @@ def check(sent: list, received: list) -> dict:
     return {"events_sent": len(sent), "events_stored": len(received),
             "missing": len(set(want) - set(ids)), "unexpected": len(set(ids) - set(want)),
             "stored_more_than_once": len(ids) - len(set(ids)),
-            "altered": sum(any(r[k] != v for k, v in want[r["event_id"]].items()) for r in received if r["event_id"] in want),
+            "altered": sum(any(want[r["event_id"]][k] != v for k, v in r.items()) for r in received if r["event_id"] in want),
             "vehicles_out_of_order": sum(s != list(range(1, len(s) + 1)) for s in by_vehicle.values())}
 
 
 def passed(c: dict) -> bool:
+    """`duplicates_ignored` is informative; every other count except the totals must be zero."""
     return c["events_sent"] == c["events_stored"] > 0 and not any(
-        v for k, v in c.items() if k not in ("events_sent", "events_stored"))
+        v for k, v in c.items() if k not in ("events_sent", "events_stored", "duplicates_ignored"))
 
 
-def run() -> dict:
-    cfg = load("mqtt")["outage_test"]
-    port, steps = _free_port(), {}
-    broker = Broker(project=f"voltguard-outage-{port}", port=port)
-    with tempfile.TemporaryDirectory() as tmp:
-        edge_db, cloud_db = Path(tmp) / "edge.db", Path(tmp) / "cloud.db"
-        store, outbox, cloud = EventStore(edge_db), Outbox(edge_db), CloudStore(cloud_db)
-        emit = _emitter(store, cfg["vehicles"])
-        pub = _Process(tmp, "publish", "publish", "--db", str(edge_db), "--port", str(port))
-        con = _Process(tmp, "consume", "consume", "--db", str(cloud_db), "--port", str(port))
-        sent_all = lambda: outbox.counts()["pending"] == 0
-        arrived = lambda: cloud.counts()["stored"] == outbox.counts()["total"]
-        try:
-            broker.up()
-            con.start()
-            _wait("the consumer to subscribe", lambda: con.says("subscribed"))
-            pub.start()
-            for _ in range(cfg["events_online"]):
-                emit()
-            _wait("online events", arrived)
-            steps["online"] = {"stored_by_consumer": cloud.counts()["stored"]}
+class _Scenario:
+    """Containers, databases and processes for one test, removed afterwards."""
 
-            broker.stop()
-            down, n = time.monotonic(), cfg["events_during_outage"]
-            for i in range(n):
-                emit()
-                if i == n // 2:              # the edge process also dies, hard, mid-outage
-                    _wait("a failed attempt", lambda: pub.says("send failed"))
-                    pub.end(signal.SIGKILL)
-                    pub.start()
-                time.sleep(max(0.0, down + cfg["outage_s"] * (i + 1) / n - time.monotonic()))
-            _wait("the restarted publisher to fail", lambda: pub.says("send failed"))
-            c = outbox.counts()
-            steps["outage"] = {"seconds": round(time.monotonic() - down, 1), "queued": c["pending"],
-                               "attempts_on_oldest_message": c["max_attempts"], "publisher_killed_and_restarted": True,
-                               "delivered_during_outage": cloud.counts()["stored"] - steps["online"]["stored_by_consumer"]}
-            broker.up()
-            up = time.monotonic()
-            _wait("the backlog to drain", lambda: sent_all() and arrived())
-            steps["recovery"] = {"seconds_from_broker_ready_to_all_stored": round(time.monotonic() - up, 2)}
+    def __init__(self, name, vehicles):
+        self.mqtt_port, pg_port = _free_port(), _free_port()
+        self.stack = Stack(f"voltguard-{name}-{self.mqtt_port}", self.mqtt_port, pg_port)
+        self.conninfo, self.tmp = cloud.dsn(pg_port), tempfile.TemporaryDirectory()
+        edge = Path(self.tmp.name) / "edge.db"
+        self.store, self.outbox = EventStore(edge), Outbox(edge)
+        self.emit = _emitter(self.store, vehicles)
+        self.pub = _Process(self.tmp.name, "publish", "publish", "--db", str(edge), "--port", str(self.mqtt_port))
+        self.con = _Process(self.tmp.name, "consume", "consume", "--db", self.conninfo, "--port", str(self.mqtt_port))
+        self.cloud = None
 
-            con.end(signal.SIGKILL)
-            for _ in range(cfg["events_after"]):
-                emit()
-            _wait("the broker to accept events without a consumer", sent_all)
-            waiting = outbox.counts()["total"] - cloud.counts()["stored"]
-            con.start()
-            _wait("events queued for the consumer", arrived)
-            steps["consumer_killed"] = {"events_held_by_broker": waiting}
+    def __enter__(self):
+        return self
 
-            # As if the publisher died after PUBACK but before marking rows as sent.
-            before = cloud.counts()["duplicates"]
-            again = outbox.db.execute("UPDATE outbox SET sent_at=NULL WHERE id > (SELECT MAX(id) - 20 FROM outbox)").rowcount
-            _wait("resent duplicates", lambda: sent_all() and cloud.counts()["duplicates"] >= before + again)
-            steps["lost_acknowledgement"] = {"messages_sent_twice": again, "duplicates_ignored": cloud.counts()["duplicates"]}
-
-            sent = [json.loads(r["payload"]) for r in outbox.db.execute("SELECT payload FROM outbox ORDER BY id")]
-            received = [r | {"fault_seen": bool(r["fault_seen"])} for r in cloud.events()]
-            result = check(sent, received) | {"rejected": cloud.counts()["rejected"]}
-            return {"note": "Synthetic events through the real event store, publisher, broker and consumer. "
-                            "Timings are indicative only: the broker runs in a local Linux VM.",
-                    "broker": broker.version(), "vehicles": cfg["vehicles"], "steps": steps,
-                    "result": result, "passed": passed(result)}
-        finally:
-            pub.end()
-            con.end()
-            for db in (store, outbox, cloud):
+    def __exit__(self, *exc):
+        self.pub.end()
+        self.con.end()
+        for db in (self.store, self.outbox, self.cloud):
+            if db:
                 db.close()
-            broker.down(delete_data=True)    # only this test's own project
+        self.stack.destroy()                 # only this test's own project
+        self.tmp.cleanup()
+
+    def start(self):
+        self.stack.up("mosquitto", "postgres")
+        self.cloud = cloud.PostgresStore(self.conninfo)
+
+    def sent_all(self):
+        return self.outbox.counts()["pending"] == 0
+
+    def arrived(self):
+        return self.cloud.count() == self.outbox.counts()["total"]
+
+    def result(self, steps) -> dict:
+        sent = [json.loads(r["payload"]) for r in self.outbox.db.execute("SELECT payload FROM outbox ORDER BY id")]
+        seq = self.cloud.sequence_report()
+        r = check(sent, self.cloud.events()) | {
+            "rejected": self.con.count("rejected "), "sequence_conflicts": self.con.count("conflict "),
+            "sequence_gaps": sum(x["gaps"] for x in seq), "out_of_order_arrivals": sum(x["out_of_order"] for x in seq),
+            "duplicates_ignored": self.con.count("duplicate ")}
+        return {"note": "Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. "
+                        "Timings are indicative only: the containers run in a local Linux VM.",
+                "measured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "broker": self.stack.broker_version(), "postgres": self.cloud.db.execute("SHOW server_version").fetchone()[0],
+                "postgres_memory": self.stack.postgres_usage(), "steps": steps, "result": r,
+                "sequence_report": seq, "passed": passed(r)}
 
 
-def main() -> None:
+def run_outage() -> dict:
+    """Stop each part in turn while events keep coming."""
+    cfg, steps = load("mqtt")["outage_test"], {}
+    with _Scenario("outage", cfg["vehicles"]) as s:
+        s.start()
+        s.con.start()
+        _wait("the consumer to subscribe", lambda: s.con.says("subscribed"))
+        s.pub.start()
+        for _ in range(cfg["events_online"]):
+            s.emit()
+        _wait("online events", s.arrived)
+        steps["online"] = {"stored_by_consumer": s.cloud.count()}
+
+        s.stack.stop("mosquitto")
+        down, n = time.monotonic(), cfg["events_during_outage"]
+        for i in range(n):
+            s.emit()
+            if i == n // 2:                  # the edge process also dies, hard, mid-outage
+                _wait("a failed attempt", lambda: s.pub.says("send failed"))
+                s.pub.end(signal.SIGKILL)
+                s.pub.start()
+            time.sleep(max(0.0, down + cfg["outage_s"] * (i + 1) / n - time.monotonic()))
+        _wait("the restarted publisher to fail", lambda: s.pub.says("send failed"))
+        c = s.outbox.counts()
+        steps["outage"] = {"seconds": round(time.monotonic() - down, 1), "queued": c["pending"],
+                           "attempts_on_oldest_message": c["max_attempts"], "publisher_killed_and_restarted": True,
+                           "delivered_during_outage": s.cloud.count() - steps["online"]["stored_by_consumer"]}
+        s.stack.up("mosquitto")
+        up = time.monotonic()
+        _wait("the backlog to drain", lambda: s.sent_all() and s.arrived())
+        steps["recovery"] = {"seconds_from_broker_ready_to_all_stored": round(time.monotonic() - up, 2)}
+
+        s.con.end(signal.SIGKILL)
+        for _ in range(cfg["events_after"]):
+            s.emit()
+        _wait("the broker to accept events without a consumer", s.sent_all)
+        waiting = s.outbox.counts()["total"] - s.cloud.count()
+        s.con.start()
+        _wait("events queued for the consumer", s.arrived)
+        steps["consumer_killed"] = {"events_held_by_broker": waiting}
+
+        before = s.cloud.count()
+        s.cloud.close()
+        s.stack.stop("postgres")
+        for _ in range(cfg["events_after"]):
+            s.emit()
+        _wait("the broker to accept events without a database", s.sent_all)
+        _wait("the consumer to notice", lambda: s.con.says("database unreachable"))
+        s.stack.up("postgres")
+        s.cloud = cloud.PostgresStore(s.conninfo)
+        _wait("events held while the database was down", s.arrived)
+        steps["database_stopped"] = {"events_sent_meanwhile": s.cloud.count() - before}
+
+        # As if the publisher died after PUBACK but before marking rows as sent.
+        duplicates = s.con.count("duplicate ")
+        again = s.outbox.db.execute("UPDATE outbox SET sent_at=NULL WHERE id > (SELECT MAX(id) - 20 FROM outbox)").rowcount
+        _wait("resent duplicates", lambda: s.sent_all() and s.con.count("duplicate ") >= duplicates + again)
+        steps["lost_acknowledgement"] = {"messages_sent_twice": again}
+        return s.result(steps)
+
+
+class _Killer:
+    """Sends SIGKILL to the broker from a waiting container, with almost no delay."""
+
+    def __init__(self, stack, container):
+        self.stack, self.id = stack, container
+        pid = stack.docker("inspect", "-f", "{{.State.Pid}}", self.id)
+        image = stack.docker("inspect", "-f", "{{.Config.Image}}", self.id)
+        self.p = subprocess.Popen(["docker", "run", "--rm", "-i", "--pid=host", "--network=none", "--user=0", "--entrypoint=sh",
+                                   image, "-c", f"echo ready; read x; kill -9 {pid}"],
+                                  env=stack.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        if self.p.stdout.readline().strip() != "ready":
+            raise RuntimeError("the kill helper did not start")
+
+    def fire(self):
+        self.p.stdin.write("\n")
+        self.p.stdin.flush()
+
+    def restart(self) -> int:
+        """Wait for the broker to die, start it again and return its exit code."""
+        self.p.communicate(timeout=30)
+        code = int(self.stack.docker("wait", self.id))
+        self.stack.docker("start", self.id)
+        return code
+
+
+def run_broker_kill() -> dict:
+    """SIGKILL the broker as soon as it has confirmed events the consumer has not seen.
+
+    The consumer does not run until the end, so each acknowledged event exists only
+    in the broker (the outbox has already marked it as sent).
+    """
+    cfg = load("mqtt")["broker_kill_test"]
+    rng, acked, codes, unacked = random.Random(cfg["seed"]), set(), [], 0
+    with _Scenario("kill", cfg["vehicles"]) as s:
+        s.start()
+        broker = s.stack.container("mosquitto")
+        transport = MqttTransport(load("mqtt")["host"], s.mqtt_port)
+        p = Publisher(s.outbox, transport)
+
+        def drain(killer=None, after=None):
+            """Publish until the queue is empty or the broker is gone."""
+            n = 0
+            while not s.sent_all():
+                if p.step():
+                    return
+                n += 1
+                if killer and n == after:
+                    killer.fire()
+        for i in range(cfg["rounds"]):
+            for _ in range(cfg["events_per_round"]):
+                s.emit()
+            killer, pending = _Killer(s.stack, broker), s.outbox.counts()["pending"]
+            drain(killer, pending if i % 2 else rng.randint(1, pending - 1))
+            codes.append(killer.restart())
+            acked |= {r[0] for r in s.outbox.db.execute("SELECT event_id FROM outbox WHERE sent_at IS NOT NULL")}
+            unacked += s.outbox.counts()["pending"] > 0
+            transport.close()
+            _wait("the restarted broker", lambda: _accepts(s.mqtt_port))
+        _wait("the rest to be sent", lambda: drain() or s.sent_all())
+        transport.close()
+        s.con.start()
+        try:
+            _wait("the consumer to store everything", s.arrived, timeout=30)
+        except TimeoutError:
+            pass                             # loss is a result here, not a crash
+        stored = {r["event_id"] for r in s.cloud.events()}
+        steps = {"broker_kills": len(codes), "kills_confirmed_by_exit_code_137": codes.count(137),
+                 "kills_mid_burst": unacked, "consumer_running_during_kills": False,
+                 "acknowledged_before_a_kill": len(acked), "acknowledged_but_lost": len(acked - stored)}
+        return s.result(steps)
+
+
+def _accepts(port) -> bool:
+    """True once the broker answers an MQTT connection."""
+    t = MqttTransport(load("mqtt")["host"], port)
+    try:
+        t._connect()
+        return True
+    except OSError:
+        return False
+    finally:
+        t.close()
+
+
+def main(name: str) -> None:
     if not available():
         raise SystemExit("Docker is not running or Compose is missing. See docs/mqtt.md.")
+    run, file = {"outage": (run_outage, "mqtt_outage.json"), "broker-kill": (run_broker_kill, "mqtt_broker_kill.json")}[name]
     r = run()
-    write_result("mqtt_outage.json", r)
+    write_result(file, r)
     print(json.dumps(r, indent=2))
     from .report import render
     render()
     if not r["passed"]:
-        raise SystemExit("outage test FAILED")
+        raise SystemExit(f"{name} test FAILED")

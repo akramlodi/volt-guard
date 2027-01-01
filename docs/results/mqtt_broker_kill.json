@@ -1,0 +1,60 @@
+{
+  "note": "Synthetic events through the real edge store, publisher, broker, consumer and PostgreSQL. Timings are indicative only: the containers run in a local Linux VM.",
+  "measured_at": "2027-01-01T06:40:14+00:00",
+  "broker": "mosquitto version 2.1.4",
+  "postgres": "17.12",
+  "postgres_memory": {
+    "in_use": "30.84MiB",
+    "container_limit": "512MiB",
+    "docker_vm_total_mib": 1959
+  },
+  "steps": {
+    "broker_kills": 20,
+    "kills_confirmed_by_exit_code_137": 20,
+    "kills_mid_burst": 10,
+    "consumer_running_during_kills": false,
+    "acknowledged_before_a_kill": 803,
+    "acknowledged_but_lost": 0
+  },
+  "result": {
+    "events_sent": 803,
+    "events_stored": 803,
+    "missing": 0,
+    "unexpected": 0,
+    "stored_more_than_once": 0,
+    "altered": 0,
+    "vehicles_out_of_order": 0,
+    "rejected": 0,
+    "sequence_conflicts": 0,
+    "sequence_gaps": 0,
+    "out_of_order_arrivals": 0,
+    "duplicates_ignored": 0
+  },
+  "sequence_report": [
+    {
+      "vehicle_id": "test_1",
+      "events": 268,
+      "last_sequence": 268,
+      "gaps": 0,
+      "missing_events": 0,
+      "out_of_order": 0
+    },
+    {
+      "vehicle_id": "test_2",
+      "events": 268,
+      "last_sequence": 268,
+      "gaps": 0,
+      "missing_events": 0,
+      "out_of_order": 0
+    },
+    {
+      "vehicle_id": "test_3",
+      "events": 267,
+      "last_sequence": 267,
+      "gaps": 0,
+      "missing_events": 0,
+      "out_of_order": 0
+    }
+  ],
+  "passed": true
+}
