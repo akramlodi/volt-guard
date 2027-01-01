@@ -1,0 +1,11 @@
+host: 127.0.0.1
+port: 8000
+speedup: 1200               # simulated seconds per wall second
+# Held-out test vehicles to replay, as (class, position in the test split).
+# `dropout` removes all frames for a range of snapshots in one session.
+playlist:
+  - {class: normal, index: 0}
+  - {class: normal, index: 1, dropout: {session: 0, from: 150, to: 500}}
+  - {class: high_resistance, index: 0}
+  - {class: low_capacity, index: 0}
+  - {class: self_discharge, index: 0}

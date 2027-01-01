@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoltGuard</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--card:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;
+--s1:#257de0;--muted:#c2c2c2;--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--s1:#338ced;--muted:#5a5a5a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 2px}
+.sub{color:var(--ink2);margin:0 0 10px;font-size:13px}
+header{margin-bottom:14px}header .sub{margin:2px 0 0}
+.grid{display:grid;gap:12px;grid-template-columns:270px minmax(0,1fr)}
+.card{background:var(--card);border:1px solid var(--grid);border-radius:8px;padding:14px}
+.col{display:grid;gap:12px;align-content:start;min-width:0}.two{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.veh{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:6px;padding:9px 10px;cursor:pointer}
+.veh:hover{background:var(--page)}.veh[aria-pressed=true]{border-color:var(--s1)}
+.veh:focus-visible,summary:focus-visible{outline:2px solid var(--s1);outline-offset:1px}
+.veh b{display:flex;justify-content:space-between}.veh span.lbl{color:var(--ink2);font-size:12px}
+.state{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.state svg{width:14px;height:14px;flex:none}
+.big{font-size:22px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 26px;margin:12px 0 0}.facts div span{display:block;color:var(--ink2);font-size:12px}
+.facts div b{font-weight:600;font-variant-numeric:tabular-nums}
+svg.chart{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--ink2);font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--ink2);font-weight:500}
+th,td{padding:5px 10px 5px 0;border-bottom:1px solid var(--grid);vertical-align:top}td{font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;max-height:280px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);padding:5px 8px;border-radius:5px;font-size:12px;display:none;z-index:9}
+#err{color:var(--crit);font-weight:600}
+@media(max-width:820px){.grid,.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>VoltGuard</h1>
+  <p class="sub">Read-only prototype replaying recorded, partly generated data. Not safety-critical, not for real vehicles, not affiliated with Raptee.</p>
+  <p id="err" role="status"></p>
+</header>
+<div class="grid">
+  <nav class="card" aria-label="Vehicles"><h2>Vehicles</h2><p class="sub">Held-out test set</p><div id="list"></div></nav>
+  <div class="col">
+    <section class="card"><div id="state" class="state big" aria-live="polite"></div><div id="why" class="sub"></div><div class="facts" id="facts"></div></section>
+    <div class="two">
+      <section class="card"><h2>XGBoost score</h2><p class="sub">Last 144 windows. Dashed line: threshold</p><div id="c-xgboost"></div></section>
+      <section class="card"><h2>1D CNN (INT8) score</h2><p class="sub">Last 144 windows. Dashed line: threshold</p><div id="c-cnn_int8"></div></section>
+    </div>
+    <section class="card"><h2>Cell deviation from pack median</h2><p class="sub" id="cellsub"></p><div id="cells"></div>
+      <details><summary>Show as table</summary><div class="scroll"><table id="celltable"></table></div></details></section>
+    <section class="card"><h2>Events</h2><div class="scroll"><table id="events"></table></div></section>
+  </div>
+</div>
+</main>
+<div id="tip"></div>
+<script>
+const $=id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
+const COLOR={'Normal':'--good','Monitor':'--warn','Service recommended':'--crit','Data unavailable':'--ink2'};
+const ICON={'Normal':'M3 8l3.5 3.5L13 5','Monitor':'M8 3v6M8 12v1','Service recommended':'M4 4l8 8M12 4l-8 8','Data unavailable':'M3 8h10'};
+let vin=location.hash.slice(1), busy=false;
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const k in attrs)e.setAttribute(k,attrs[k]);e.append(...kids);return e}
+function sv(tag,attrs={},text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e}
+function stateEl(s){const i=sv('svg',{viewBox:'0 0 16 16','aria-hidden':'true'});
+  i.append(sv('path',{d:ICON[s],stroke:`var(${COLOR[s]})`,'stroke-width':3,fill:'none','stroke-linecap':'round'}));return [i,s]}
+const hrs=t=>(t/3600).toFixed(1)+' h', words=s=>String(s).replaceAll('_',' ');
+function tip(ev,text){const t=$('tip');if(!text){t.style.display='none';return}t.textContent=text;t.style.display='block';
+  t.style.left=Math.min(ev.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=(ev.clientY-34)+'px'}
+function describe(d){
+  if(d.rule)return `${words(d.rule)}: ${d.value} (limit ${d.limit})`;
+  if(d.cell)return `Cell ${d.cell}: ${d.count} confirmed windows`+(d.evidence?.length?`. ${d.evidence.map(e=>`${words(e.rule)} ${e.value} ${e.unit}`).join(', ')}`:'');
+  return d.cause+(d.silent_s?` for ${d.silent_s} s`:'')}
+function line(box,rows,model,thr){
+  const W=box.clientWidth||420,H=150,L=28,R=6,T=6,B=18,s=sv('svg',{class:'chart',viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':`${model} score over recent windows`});
+  const n=rows.length,x=i=>L+(W-L-R)*(n>1?i/(n-1):0),y=v=>T+(H-T-B)*(1-v);
+  for(const v of[0,.5,1]){s.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:v?'var(--grid)':'var(--axis)'}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},v))}
+  s.append(sv('line',{x1:L,x2:W-R,y1:y(thr),y2:y(thr),stroke:'var(--ink2)','stroke-dasharray':'4 3'}));
+  if(n){s.append(sv('path',{d:rows.map((r,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(r.scores[model]).toFixed(1)).join(''),fill:'none',stroke:'var(--s1)','stroke-width':2,'stroke-linejoin':'round'}),
+    sv('text',{x:L,y:H-3},hrs(rows[0].t)),sv('text',{x:W-R,y:H-3,'text-anchor':'end'},hrs(rows[n-1].t)));
+    const c=sv('line',{y1:T,y2:H-B,stroke:'var(--axis)',visibility:'hidden'});s.append(c);
+    s.onpointermove=e=>{const b=s.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round(((e.clientX-b.left)/b.width*W-L)/(W-L-R)*(n-1))));
+      c.setAttribute('x1',x(i));c.setAttribute('x2',x(i));c.setAttribute('visibility','visible');
+      tip(e,`${hrs(rows[i].t)}: ${rows[i].scores[model].toFixed(3)}${rows[i].confirmed?`, confirmed on cell ${rows[i].cell}`:''}`)};
+    s.onpointerleave=e=>{c.setAttribute('visibility','hidden');tip(e)}}
+  box.replaceChildren(s)}
+function bars(box,dev,mv,cell){
+  const W=box.clientWidth||860,H=190,L=40,T=8,B=18,m=Math.max(5,...dev.map(Math.abs)),y=v=>T+(H-T-B)*(.5-v/m/2),bw=(W-L)/dev.length;
+  const s=sv('svg',{class:'chart',viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Deviation of each cell from the pack median in millivolts'});
+  for(const v of[m,0,-m])s.append(sv('line',{x1:L,x2:W,y1:y(v),y2:y(v),stroke:v?'var(--grid)':'var(--axis)'}),sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end'},Math.round(v)));
+  dev.forEach((v,i)=>{const X=L+i*bw+2,w=bw-4,h=Math.abs(y(v)-y(0)),r=Math.min(4,h),d=v<0?1:-1,y0=y(0);
+    if(h>0)s.append(sv('path',{d:`M${X} ${y0}v${d*(h-r)}q0 ${d*r} ${r} ${d*r}h${w-2*r}q${r} 0 ${r} ${-d*r}v${-d*(h-r)}z`,fill:i+1===cell?'var(--s1)':'var(--muted)'}));
+    if(bw>=18||i%3===0)s.append(sv('text',{x:X+w/2,y:H-3,'text-anchor':'middle'},i+1));
+    const hit=sv('rect',{x:L+i*bw,y:T,width:bw,height:H-T-B,fill:'transparent'});
+    hit.onpointermove=e=>tip(e,`Cell ${i+1}: ${mv[i]} mV, ${v>0?'+':''}${v} mV from median`);hit.onpointerleave=e=>tip(e);s.append(hit)});
+  box.replaceChildren(s)}
+function table(t,head,rows){t.replaceChildren(el('thead',{},el('tr',{},...head.map(h=>el('th',{scope:'col'},h)))),el('tbody',{},...rows.map(r=>el('tr',{},...r.map(c=>el('td',{},...[].concat(c)))))))}
+async function get(u){const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()}
+function fact(k,v){return el('div',{},el('span',{},k),el('b',{},v))}
+function renderList(list){
+  const box=$('list');
+  if(box.children.length!==list.length)box.replaceChildren(...list.map(v=>{const b=el('button',{class:'veh',type:'button'});b.onclick=()=>{location.hash=v.vin};return b}));
+  list.forEach((v,i)=>{const b=box.children[i];b.setAttribute('aria-pressed',v.vin===vin);
+    b.replaceChildren(el('b',{},v.vin,el('span',{class:'lbl'},v.phase==='replaying'?Math.round(v.progress*100)+'%':v.phase)),el('span',{class:'state'},...stateEl(v.state)),el('br'),el('span',{class:'lbl'},'Dataset label: '+words(v.dataset_label)))})}
+async function refresh(){
+  if(busy)return;busy=true;
+  try{
+    const list=await get('/api/vehicles');if(!list.some(v=>v.vin===vin))vin=list[0].vin;const want=vin;renderList(list);
+    const q=encodeURIComponent(want),[d,w,ev]=await Promise.all([get('/api/vehicles/'+q),get('/api/windows?limit=144&vin='+q),get('/api/events?limit=50&vin='+q)]);
+    if(want===vin){
+      $('state').replaceChildren(...stateEl(d.state));
+      const last=ev.find(e=>e.kind==='state_change');$('why').textContent=last?'Last change: '+describe(last.detail):'No state changes yet';
+      const t=d.telemetry;$('facts').replaceChildren(fact('Simulated time',hrs(d.t)),fact('Confirmed windows',`${d.confirmed_windows} of ${d.service_windows} to service`),
+        fact('Suspect cell',d.suspect_cell??'none'),...(t?[fact('Pack',t.sum_voltage+' V'),fact(t.sum_current<0?'Charging':'Discharging',Math.abs(t.sum_current)+' A'),fact('State of charge',t.soc+' %'),fact('Max temperature',t.max_temp+' °C')]:[]),
+        ...(d.last_window?[fact('Isolation Forest (advisory)',d.last_window.scores.isolation_forest.toFixed(3))]:[]));
+      w.reverse();for(const m of['xgboost','cnn_int8'])line($('c-'+m),w,m,d.thresholds[m]);
+      if(d.cells_mv){bars($('cells'),d.cell_deviation_mv,d.cells_mv,d.suspect_cell);
+        $('cellsub').textContent='Latest sample, in mV.'+(d.suspect_cell?` Highlighted: suspect cell ${d.suspect_cell}`:'');
+        table($('celltable'),['Cell','Voltage (mV)','Deviation (mV)'],d.cells_mv.map((v,i)=>[i+1,v,d.cell_deviation_mv[i]].map(String)))}
+      table($('events'),['Time','State','Reason'],ev.length?ev.map(e=>[hrs(e.t),el('span',{class:'state'},...stateEl(e.state)),describe(e.detail)]):[['No events yet','','']]);
+    }
+    $('err').textContent='';
+  }catch(e){$('err').textContent='Cannot reach the backend. What you see may be out of date.'}
+  finally{busy=false}}
+addEventListener('hashchange',()=>{vin=location.hash.slice(1);refresh()});
+refresh();setInterval(refresh,1000);
+</script>
+</body>
+</html>
