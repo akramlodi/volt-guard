@@ -25,6 +25,34 @@ def _latency(fn, items) -> dict:
     return {f"p{q}_us": round(float(np.percentile(t, q)), 1) for q in (50, 95, 99)}
 
 
+def compare_cnn(C, rounds=8) -> dict:
+    """INT8 against float32, one window at a time.
+
+    Calls alternate so that background load hits both models equally. Timing one
+    model after the other gave contradictory tails from run to run.
+    """
+    a = path("artifacts_dir")
+    sessions = {k: onnx_session(a / f"cnn_{k}.onnx") for k in ("fp32", "int8")}
+    for s in sessions.values():
+        for c in C[:50]:
+            s.run(None, {"x": c})
+    times = {k: np.empty((rounds, len(C))) for k in sessions}
+    for r in range(rounds):
+        for i, c in enumerate(C):
+            for k in (("fp32", "int8") if (i + r) % 2 else ("int8", "fp32")):
+                t = time.perf_counter_ns()
+                sessions[k].run(None, {"x": c})
+                times[k][r, i] = (time.perf_counter_ns() - t) / 1e3
+    out = {"rounds": rounds, "windows_per_round": len(C)}
+    per_round = {k: np.percentile(v, (50, 95, 99), axis=1) for k, v in times.items()}
+    for k, v in times.items():
+        out[k] = {f"p{q}_us": round(float(x), 1) for q, x in zip((50, 95, 99), np.percentile(v, (50, 95, 99)))}
+        out[k]["bytes"] = (a / f"cnn_{k}.onnx").stat().st_size
+    out["rounds_int8_faster"] = {f"p{q}": int((per_round["int8"][i] < per_round["fp32"][i]).sum())
+                                 for i, q in enumerate((50, 95, 99))}
+    return out
+
+
 def benchmark(n=1000) -> dict:
     proc, scorer = psutil.Process(), Scorer()
     vehicle = load_vehicle(split()["test"][0])
@@ -32,7 +60,6 @@ def benchmark(n=1000) -> dict:
     w = w[np.linspace(0, len(w) - 1, n).astype(int)]
     one = [w[i:i + 1] for i in range(n)]
     X, C = [features(a) for a in one], [channels(a) for a in one]
-    fp32 = onnx_session(path("artifacts_dir") / "cnn_fp32.onnx")
     samples = vehicle.sessions[1][1]
 
     def codec_round_trip(x):
@@ -42,8 +69,6 @@ def benchmark(n=1000) -> dict:
     stages = {
         "features": _latency(features, one), "cnn_channels": _latency(channels, one),
         "xgboost": _latency(scorer.xgboost, X), "isolation_forest": _latency(scorer.isolation_forest, X[:300]),
-        "cnn_int8": _latency(scorer.cnn_int8, C),
-        "cnn_fp32": _latency(lambda c: fp32.run(None, {"x": c}), C),
         "can_snapshot_encode_decode": _latency(codec_round_trip, list(samples[:500])),
     }
     bus, rep = replay.open_bus("bench"), replay.Replayer("bench")
@@ -59,7 +84,7 @@ def benchmark(n=1000) -> dict:
     out = {"note": "Indicative only: one laptop, no thermal control, python-can virtual bus.",
            "machine": {"platform": platform.platform(), "arch": platform.machine(), "cpus": os.cpu_count(),
                        "python": platform.python_version()},
-           "single_window_latency": stages,
+           "single_window_latency": stages, "cnn_int8_vs_fp32": compare_cnn(C),
            "end_to_end_replay": {"samples": count, "wall_s": round(wall, 2), "samples_per_s": round(count / wall),
                                  "times_real_time": round(count * 10 / wall), "cpu_s": round(cpu, 2)},
            "resident_memory_mb": round(proc.memory_info().rss / 1e6)}
