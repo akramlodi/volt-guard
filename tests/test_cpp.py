@@ -1,5 +1,7 @@
 """C++ inference service. Tests marked `cpp` are skipped when it is not built."""
 import re
+import shutil
+import subprocess
 import threading
 import time
 
@@ -60,6 +62,29 @@ def test_xgboost_as_onnx_matches_xgboost_even_on_split_values(tmp_path):
     got = models.onnx_session(tmp_path / "x.onnx").run(None, {"x": X})[0][:, 0]
     want = models.Scorer().xgboost(X)
     assert np.abs(got - want).max() <= TOLERANCE["xgboost"] and want.max() - want.min() > 0.3
+
+
+ARCHIVE = "_deps/onnxruntime-subbuild/onnxruntime-populate-prefix/src/onnxruntime-osx-arm64-1.32.0.tgz"
+
+
+@pytest.mark.cpp
+@pytest.mark.skipif(not (cpp_runtime.binary().parent / ARCHIVE).exists() or not shutil.which("cmake"), reason=f"run: {cpp_runtime.BUILD}")
+def test_configure_unpacks_onnx_runtime_again_if_it_is_removed(tmp_path):
+    """In a build folder of its own, starting from the archive already downloaded."""
+    (tmp_path / ARCHIVE).parent.mkdir(parents=True)
+    shutil.copy(cpp_runtime.binary().parent / ARCHIVE, tmp_path / ARCHIVE)
+    folder = tmp_path / "_deps" / "onnxruntime-src"
+    header, library = folder / "include" / "onnxruntime_cxx_api.h", folder / "lib" / "libonnxruntime.dylib"
+
+    def configure():
+        r = subprocess.run(["cmake", "-S", ROOT / "cpp", "-B", tmp_path], capture_output=True, text=True)
+        assert r.returncode == 0 and header.exists() and library.exists(), r.stdout + r.stderr
+        return "unpacking it again" in r.stdout
+    assert not configure() and not configure()      # a complete folder is left alone
+    shutil.rmtree(folder)
+    assert configure()
+    shutil.rmtree(folder / "lib")                   # partly removed
+    assert configure() and not configure()
 
 
 @cpp

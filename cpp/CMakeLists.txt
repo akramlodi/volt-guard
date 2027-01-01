@@ -15,6 +15,15 @@ include(FetchContent)
 FetchContent_Declare(onnxruntime
   URL https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-osx-arm64-1.32.0.tgz
   URL_HASH SHA256=8ddca23f532b9d4fbb279ba9b08dab6c0ac94fdc9aec2eb44a1db7049216c043)
+# CMake records that it unpacked the archive and does not notice if the folder is removed later.
+# Dropping its records makes it unpack again. The downloaded archive is kept and its hash rechecked.
+set(ort_folder "${FETCHCONTENT_BASE_DIR}/onnxruntime-src")
+set(ort_records "${FETCHCONTENT_BASE_DIR}/onnxruntime-subbuild/onnxruntime-populate-prefix/src/onnxruntime-populate-stamp")
+if(EXISTS "${ort_records}" AND NOT (EXISTS "${ort_folder}/include/onnxruntime_cxx_api.h"
+                                    AND EXISTS "${ort_folder}/lib/libonnxruntime.dylib"))
+  message(STATUS "ONNX Runtime is missing or incomplete in the build folder: unpacking it again")
+  file(REMOVE_RECURSE "${ort_records}")
+endif()
 FetchContent_MakeAvailable(onnxruntime)
 find_library(ORT_LIBRARY onnxruntime PATHS "${onnxruntime_SOURCE_DIR}/lib" NO_DEFAULT_PATH REQUIRED)
 

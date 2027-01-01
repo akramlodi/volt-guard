@@ -29,6 +29,8 @@ brew install cmake
 
 ONNX Runtime is not taken from Homebrew because Homebrew moves to new versions by itself. The C++ service must use the version that Python uses, or the scores could drift apart. A test compares the two pins.
 
+If the unpacked ONNX Runtime folder is missing or incomplete, running the build command again unpacks it from the downloaded archive.
+
 `cmake --workflow --preset sanitize` builds a second copy with the address and undefined-behaviour sanitizers and runs the same CTest tests.
 
 The trained models must exist (`python -m voltguard train`). With `--runtime cpp` the Isolation Forest, which is advisory, is not run or shown. The `voltguard_inference_latency_seconds` metric then covers the whole request, including feature extraction and the pipe, so do not compare it with the Python runtime's values.
