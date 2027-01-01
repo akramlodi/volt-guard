@@ -1,0 +1,19 @@
+# Local MQTT broker only. Bound to localhost, no authentication or TLS.
+name: voltguard
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.1.4@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
+    ports:
+      - "127.0.0.1:${VOLTGUARD_MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    tmpfs:
+      - /mosquitto/log          # the image would otherwise leave an unnamed volume behind
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/version", "-C", "1", "-W", "3"]
+      interval: 1s
+      timeout: 4s
+      retries: 20
+volumes:
+  mosquitto-data:
