@@ -1,0 +1,23 @@
+seed: 7
+# Decision thresholds are set per model on validation-normal windows so that
+# this fraction of them scores above the threshold.
+target_window_fpr: 0.02
+xgboost:
+  n_estimators: 400
+  max_depth: 4
+  learning_rate: 0.05
+  subsample: 0.8
+  colsample_bytree: 0.8
+  min_child_weight: 20
+  early_stopping_rounds: 40
+isolation_forest:
+  n_estimators: 200
+  max_samples: 1024
+cnn:
+  channels: [16, 32, 32]
+  epochs: 12
+  patience: 4
+  batch_size: 512
+  learning_rate: 0.002
+  weight_decay: 0.0001
+  calibration_windows: 2048

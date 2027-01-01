@@ -1,0 +1,11 @@
+window:
+  length: 60                # samples (10 min at 10 s)
+  stride: 30                # samples (5 min)
+# Fixed scaling for CNN input channels (value / scale).
+cnn_scales:
+  current: 100.0
+  median_voltage_offset: 3.3
+  median_voltage: 0.2
+  deviation: 0.02
+  deviation_clip: 10.0
+  temp_spread: 10.0

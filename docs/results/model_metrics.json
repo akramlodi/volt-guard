@@ -1,0 +1,125 @@
+{
+  "note": "Window-level, model-only scores. The system never alerts on these alone.",
+  "windows": {
+    "train": 73972,
+    "val": 25416,
+    "test": 25814
+  },
+  "thresholds": {
+    "xgboost": 0.66448,
+    "isolation_forest": 0.6129,
+    "cnn_int8": 0.70196
+  },
+  "val": {
+    "xgboost": {
+      "precision": 0.9612,
+      "recall": 0.5068,
+      "f1": 0.6637,
+      "pr_auc": 0.8449,
+      "roc_auc": 0.7929,
+      "false_positive_rate": 0.02,
+      "recall_self_discharge": 0.2628,
+      "recall_high_resistance": 0.9816,
+      "recall_low_capacity": 0.2811
+    },
+    "isolation_forest": {
+      "precision": 0.9354,
+      "recall": 0.2959,
+      "f1": 0.4496,
+      "pr_auc": 0.7917,
+      "roc_auc": 0.7559,
+      "false_positive_rate": 0.02,
+      "recall_self_discharge": 0.0753,
+      "recall_high_resistance": 0.7956,
+      "recall_low_capacity": 0.01
+    },
+    "cnn_int8": {
+      "precision": 0.9614,
+      "recall": 0.5033,
+      "f1": 0.6607,
+      "pr_auc": 0.8509,
+      "roc_auc": 0.8072,
+      "false_positive_rate": 0.0198,
+      "recall_self_discharge": 0.2462,
+      "recall_high_resistance": 0.9868,
+      "recall_low_capacity": 0.285
+    }
+  },
+  "test": {
+    "xgboost": {
+      "precision": 0.9714,
+      "recall": 0.4629,
+      "f1": 0.6271,
+      "pr_auc": 0.8141,
+      "roc_auc": 0.7521,
+      "false_positive_rate": 0.0135,
+      "recall_self_discharge": 0.241,
+      "recall_high_resistance": 0.9864,
+      "recall_low_capacity": 0.2281
+    },
+    "isolation_forest": {
+      "precision": 0.9798,
+      "recall": 0.3132,
+      "f1": 0.4746,
+      "pr_auc": 0.7897,
+      "roc_auc": 0.7351,
+      "false_positive_rate": 0.0064,
+      "recall_self_discharge": 0.0807,
+      "recall_high_resistance": 0.8739,
+      "recall_low_capacity": 0.0556
+    },
+    "cnn_int8": {
+      "precision": 0.9626,
+      "recall": 0.4609,
+      "f1": 0.6234,
+      "pr_auc": 0.8238,
+      "roc_auc": 0.7718,
+      "false_positive_rate": 0.0178,
+      "recall_self_discharge": 0.2374,
+      "recall_high_resistance": 0.99,
+      "recall_low_capacity": 0.2226
+    }
+  },
+  "xgboost_feature_gain": {
+    "dev_gap_high": 0.2049,
+    "dev_gap_low": 0.1456,
+    "dev_std": 0.1252,
+    "spread_mean": 0.1058,
+    "res_gap_low": 0.0834,
+    "dev_max": 0.0611,
+    "dev_min2": 0.0331,
+    "voltage_change": 0.0327,
+    "current_absmax": 0.0287,
+    "res_min2": 0.0264
+  },
+  "leak_probe": {
+    "description": "XGBoost on operating-context features only; 0.5 means no leakage.",
+    "test_roc_auc": 0.5551
+  },
+  "cnn": {
+    "parameters": 6625,
+    "val_pr_auc_by_epoch": [
+      0.8736,
+      0.8818,
+      0.8833,
+      0.8669,
+      0.8771,
+      0.8729,
+      0.8781
+    ],
+    "fp32_bytes": 27685,
+    "int8_bytes": 16718,
+    "fp32_test": {
+      "precision": 0.971,
+      "recall": 0.4615,
+      "f1": 0.6256,
+      "pr_auc": 0.848,
+      "roc_auc": 0.7995,
+      "false_positive_rate": 0.0137,
+      "recall_self_discharge": 0.2297,
+      "recall_high_resistance": 0.9918,
+      "recall_low_capacity": 0.2315
+    },
+    "int8_vs_fp32_decision_agreement": 0.9857
+  }
+}
